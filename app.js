@@ -16,7 +16,8 @@ const FALLBACK_HOSTS = [
 ];
 const SERVER_LIST_URL = 'https://all.api.radio-browser.info/json/servers';
 const SERVER_LIST_TTL = 24 * 60 * 60 * 1000; // 24 h
-const HLS_JS = 'https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js';
+// Served from this site (see vendor/), so HLS stations don't depend on a third-party CDN.
+const HLS_JS = 'vendor/hls.min.js'; // hls.js 1.7.4
 const HLS_SRI = 'sha384-p9vgU/7IYJWd3I4STrtqxqR/2cAQlhIX7D/HrTnIMEjjcUox165b7se7sxmm3zDg';
 const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 h
 const CACHE_VERSION = 4; // 4: stations keep their coordinates
@@ -716,9 +717,10 @@ async function play(station, opts = {}) {
   const isHls = station.hls || /\.m3u8($|\?)/i.test(url);
   try {
     if (isHls && !audio.canPlayType('application/vnd.apple.mpegurl')) {
-      const Hls = await loadHls();
+      // When the player itself can't load or run, that says nothing about the station.
+      const Hls = await loadHls().catch((err) => { throw playerError(err); });
       if (state.current !== station || !state.playing) return;
-      if (!Hls.isSupported()) throw new Error('HLS is not supported in this browser');
+      if (!Hls.isSupported()) throw playerError(new Error('HLS is not supported in this browser'));
       const hls = new Hls({ enableWorker: true });
       state.hls = hls;
       hls.on(Hls.Events.ERROR, (_e, data) => {
@@ -737,8 +739,28 @@ async function play(station, opts = {}) {
   } catch (err) {
     if (state.current !== station || !state.playing || err.name === 'AbortError') return;
     if (err.name === 'NotAllowedError') blocked();
+    else if (err.player) playerFailed(err);
     else fail(station, err);
   }
+}
+
+/** Tag an error as the HLS player's own fault, not the station's. */
+function playerError(err) {
+  err.player = true;
+  return err;
+}
+
+/** The HLS player didn't load (offline, blocked) or the browser can't run it: stop without blaming the station. */
+function playerFailed(err) {
+  console.warn(err);
+  state.playing = false;
+  state.skip = null;
+  teardown();
+  setSong(null);
+  const msg = /not supported/i.test(err.message)
+    ? 'This browser can’t play HLS streams.'
+    : 'The HLS player didn’t load. Check your connection and try again.';
+  setPhase('error', msg, true);
 }
 
 /**

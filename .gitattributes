@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Third-party files are kept byte for byte: hls.min.js is checked against an SRI hash.
+vendor/** -text
