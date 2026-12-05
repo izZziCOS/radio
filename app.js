@@ -470,8 +470,11 @@ function setDeadBadge(tr, s) {
   const old = btn.querySelector('.badge-dead');
   tr.classList.toggle('is-dead', isDead(s));
   if (isDead(s) && !old) {
+    // Inside the station's button, so a click on it plays the station: it is the retry.
     const badge = el('span', 'badge badge-dead', 'No signal');
-    badge.title = 'This station failed to play recently';
+    badge.dataset.action = 'retry';
+    badge.title = 'This station failed to play recently. Click to try again.';
+    badge.appendChild(el('span', 'retry-mark', ' ↻')).setAttribute('aria-hidden', 'true');
     btn.appendChild(badge);
   } else if (!isDead(s) && old) {
     old.remove();
@@ -812,7 +815,7 @@ function fail(station, err) {
       else step(skip.mode === 'prev' ? -1 : 1, next);
     }, 1200);
   } else {
-    setPhase('error', reason);
+    setPhase('error', reason, true);
   }
 }
 
@@ -849,7 +852,8 @@ function cue(station) {
   syncHash();
 }
 
-function setPhase(phase, message) {
+/** Show the playback phase in the lamp and the deck. `retry` adds a Retry button to an error. */
+function setPhase(phase, message, retry = false) {
   state.phase = phase;
   const lamp = { standby: 'Standby', tuning: 'Tuning', live: 'On air', error: 'No signal' }[phase];
   els.lamp.dataset.state = phase;
@@ -863,6 +867,12 @@ function setPhase(phase, message) {
   els.deckState.textContent = deckText;
   els.deckState.title = deckText;
   els.deckState.className = 'deck-state' + (phase === 'live' ? ' live' : phase === 'error' ? ' err' : '');
+  if (phase === 'error' && retry && state.current) {
+    const b = el('button', 'retry-btn', 'Retry');
+    b.type = 'button';
+    b.dataset.action = 'retry';
+    els.deckState.append(' ', b);
+  }
   updateDeck();
   markCurrent();
   meter(phase === 'live');
@@ -1187,6 +1197,7 @@ els.rows.addEventListener('click', (e) => {
   if (!station) return;
   const action = e.target.closest('[data-action]');
   if (action && action.dataset.action === 'fav') return toggleFav(station);
+  if (action && action.dataset.action === 'retry') return play(station);
   if (state.current && state.current.id === station.id && state.playing) stop();
   else play(station);
 });
@@ -1195,6 +1206,11 @@ els.toggle.addEventListener('click', toggle);
 els.prev.addEventListener('click', () => step(-1));
 els.next.addEventListener('click', () => step(1));
 els.favCur.addEventListener('click', () => state.current && toggleFav(state.current));
+els.deckState.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-action="retry"]') || !state.current) return;
+  e.stopPropagation(); // don't open the mobile sheet as well
+  play(state.current);
+});
 els.share.addEventListener('click', share);
 els.sleep.addEventListener('click', () => setSleep(state.sleepStep + 1));
 els.volume.addEventListener('input', () => { setVolume(parseFloat(els.volume.value)); if (audio.muted) setMuted(false); });

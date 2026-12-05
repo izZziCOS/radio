@@ -260,7 +260,14 @@ td.c-stream { font: 13px var(--mono); color: var(--muted); }
   border: 1px solid var(--border-strong); border-radius: 6px;
   color: var(--muted);
 }
-.badge-dead { color: var(--error); border-color: currentColor; }
+.badge-dead { color: var(--error); border-color: currentColor; cursor: pointer; }
+.station-btn:hover .badge-dead, .badge-dead:hover { background: var(--error); color: var(--bg); border-color: var(--error); }
+.retry-btn {
+  font: 500 12px var(--sans); color: var(--error);
+  padding: 0 8px; height: 22px; margin-left: 4px;
+  border: 1px solid currentColor; border-radius: 6px; background: none; cursor: pointer;
+}
+.retry-btn:hover { background: var(--error); color: var(--bg); border-color: var(--error); }
 tr.is-dead .st-name { color: var(--muted); }
 tr.is-dead .plate { opacity: .5; }
 tr.is-live .station-btn::after {
