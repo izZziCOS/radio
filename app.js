@@ -115,6 +115,7 @@
     deck: $('#deck'), deckId: $('#deck-id'), expand: $('#expand'),
     deckKicker: $('#deck-kicker'), deckPlate: $('#deck-plate'),
     deckName: $('#deck-name'), deckMeta: $('#deck-meta'), deckState: $('#deck-state'),
+    deckSong: $('#deck-song'), songTitle: $('#song-title'), songArtist: $('#song-artist'),
     vuL: $('#vu-l'), vuR: $('#vu-r'),
     prev: $('#prev'), next: $('#next'), toggle: $('#toggle'), toggleLabel: $('#toggle-label'),
     favCur: $('#fav-cur'), favCurLabel: $('#fav-cur-label'), home: $('#home'),
@@ -186,6 +187,8 @@
     playing: false,
     phase: 'standby', // standby | tuning | live | error
     hls: null,
+    song: null, // { title, artist, art } of the current song, when the station tells
+    songWatch: null, // station whose song is being watched
     host: null,
     lastCounted: null, // station id whose click was last registered
     skip: null, // { mode: 'next' | 'prev' | 'random', count } while stepping through stations
@@ -906,6 +909,8 @@
 
   function teardown() {
     clearTimers();
+    window.NowPlaying.stop();
+    state.songWatch = null;
     if (state.hls) { state.hls.destroy(); state.hls = null; }
     audio.pause();
     audio.removeAttribute('src');
@@ -927,6 +932,7 @@
     state.resumeOnline = false;
     state.skip = opts.skip || null;
     if (!opts.reconnect) { state.reconnects = 0; state.liveSince = 0; }
+    if (changed) setSong(null);
     setPhase('tuning', opts.reconnect ? 'Signal lost · reconnecting…' : '');
     if (changed) renderDeckIdentity();
     if (!opts.reconnect) {
@@ -977,6 +983,7 @@
     state.playing = false;
     state.skip = null;
     teardown();
+    setSong(null);
     state.cued = true;
     setPhase('standby');
   }
@@ -998,6 +1005,7 @@
     state.skip = null;
     state.resumeOnline = false;
     teardown();
+    setSong(null);
     setPhase('standby');
   }
 
@@ -1016,6 +1024,7 @@
     state.playing = false;
     state.skip = null;
     teardown();
+    setSong(null);
 
     // Without a connection every station fails. Don't blame (or skip past) the station.
     if (!navigator.onLine) {
@@ -1106,6 +1115,7 @@
     state.skip = null;
     if (state.current) markDead(state.current, false);
     setPhase('live');
+    watchSong();
   });
   // `waiting` means playback paused for data. `stalled` only means the download is slow, and
   // buffered audio may still be playing, so the timer checks whether playback actually moved.
@@ -1127,6 +1137,30 @@
   audio.addEventListener('error', () => {
     if (state.playing && state.current && !state.hls && audio.getAttribute('src')) recover(state.current);
   });
+
+  // ---------- now playing (song) ----------
+  /** Start looking up the song once a station is on air (see nowplaying.js). */
+  function watchSong() {
+    const station = state.current;
+    if (!station || state.songWatch === station) return;
+    state.songWatch = station;
+    window.NowPlaying.watch(station, streamUrl(station), audio, (song) => {
+      if (state.current === station && state.playing) setSong(song);
+    });
+  }
+
+  function setSong(song) {
+    state.song = song;
+    els.deckSong.hidden = !song;
+    els.deckSong.parentElement.classList.toggle('has-song', !!song);
+    els.songTitle.textContent = song ? song.title : '';
+    els.songArtist.textContent = song ? song.artist : '';
+    els.deckSong.title = song ? [song.title, song.artist].filter(Boolean).join(' — ') : '';
+    const s = state.current;
+    if (!s) return;
+    document.title = song ? `${song.title} · ${s.name} — JP·KR Radio Console` : `${s.name} — JP·KR Radio Console`;
+    updateMediaSession(s);
+  }
 
   // ---------- deck ----------
   function renderDeckIdentity() {
@@ -1211,11 +1245,18 @@
   function updateMediaSession(s) {
     if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
     const logo = logoUrl(s);
-    navigator.mediaSession.metadata = new MediaMetadata({
+    const song = state.current === s ? state.song : null;
+    const art = song && song.art ? song.art : /^https:\/\//i.test(logo) ? logo : '';
+    navigator.mediaSession.metadata = new MediaMetadata(song ? {
+      title: song.title,
+      artist: song.artist || s.name,
+      album: s.name,
+      artwork: art ? [{ src: art, sizes: '512x512' }] : [],
+    } : {
       title: s.name,
       artist: [info(s).city, BANDS[s.cc] ? BANDS[s.cc].name : s.cc].filter(Boolean).join(', '),
       album: 'JP·KR Radio Console',
-      artwork: /^https:\/\//i.test(logo) ? [{ src: logo, sizes: '512x512' }] : [],
+      artwork: art ? [{ src: art, sizes: '512x512' }] : [],
     });
   }
 

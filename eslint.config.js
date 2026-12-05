@@ -5,7 +5,7 @@ export default [
   { ignores: ['node_modules/'] },
   js.configs.recommended,
   {
-    files: ['app.js', 'logos.js', 'meta.js'],
+    files: ['app.js', 'logos.js', 'meta.js', 'nowplaying.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: globals.browser },
   },
   {
