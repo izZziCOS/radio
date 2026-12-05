@@ -3,73 +3,166 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>JP · KR Radio — Live Japanese & Korean Radio</title>
+  <title>JP·KR Radio Console — Live Japanese & Korean Radio</title>
   <meta name="description" content="Listen to live Japanese and South Korean radio stations in your browser.">
-  <meta name="theme-color" content="#0f1117">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📻</text></svg>">
+  <meta name="theme-color" content="#0A0A09">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%230A0A09'/><circle cx='16' cy='16' r='5' fill='%23CDA869'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..500;1,6..96,400&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&family=Shippori+Mincho:wght@500&family=Nanum+Myeongjo:wght@400&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">📻</span>
-      <div>
-        <h1>JP · KR Radio</h1>
-        <p class="tagline">日本のラジオ · 한국 라디오 — live in your browser</p>
-      </div>
+  <header class="mast">
+    <a class="wordmark" href="#jp" aria-label="JP·KR Radio Console — home">
+      <span class="wm">JP<span class="wm-dot" aria-hidden="true"></span>KR</span>
+      <span class="label">Radio Console</span>
+    </a>
+    <div class="onair">
+      <span class="lamp-pill" id="lamp" data-state="standby"><span class="lamp"></span><span id="lamp-text">Standby</span></span>
+      <span class="label hide-sm">Tokyo · Seoul</span>
+      <time class="clock hide-sm" id="clock">--:--</time>
+      <span class="label hide-sm">UTC+9</span>
     </div>
-
-    <nav class="tabs" role="tablist" aria-label="Country">
-      <button class="tab" role="tab" data-tab="JP"><span aria-hidden="true">🇯🇵</span> Japan <small>日本</small></button>
-      <button class="tab" role="tab" data-tab="KR"><span aria-hidden="true">🇰🇷</span> Korea <small>한국</small></button>
-      <button class="tab" role="tab" data-tab="FAV"><span aria-hidden="true">★</span> Favorites</button>
-    </nav>
-
-    <div class="controls">
-      <input id="search" type="search" placeholder="Search stations, genres, cities…  ( / )" autocomplete="off" aria-label="Search stations">
-      <select id="sort" aria-label="Sort by">
-        <option value="popular">Most popular</option>
-        <option value="votes">Most voted</option>
-        <option value="name">Name A–Z</option>
-        <option value="bitrate">Bitrate</option>
-      </select>
-      <label class="check"><input id="secure" type="checkbox"> Secure (HTTPS) streams only</label>
-      <button id="random" class="btn ghost" type="button" title="Play a random station">🎲 Random</button>
-    </div>
+    <label class="search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" type="search" placeholder="Find a channel" autocomplete="off" aria-label="Find a channel">
+      <kbd>/</kbd>
+    </label>
   </header>
 
-  <main>
-    <p id="status" class="status" aria-live="polite"></p>
-    <ul id="stations" class="grid"></ul>
-  </main>
-
-  <footer class="credits">
-    Station data from the community-run <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">Radio Browser</a> directory.
-    Streams belong to their broadcasters. Some stations may be geo-restricted or offline.
-  </footer>
-
-  <div class="player" id="player" hidden>
-    <div class="np">
-      <span class="logo np-logo" id="np-logo"></span>
-      <div class="np-text">
-        <div class="np-name" id="np-name"></div>
-        <div class="np-state" id="np-state"></div>
+  <div class="desk">
+    <nav class="side" aria-label="Bands and library">
+      <div class="group">
+        <span class="label hide-sm">Band</span>
+        <div class="bands">
+          <button class="band" type="button" data-view="JP">
+            <span class="band-top"><span>Band 01</span><span data-count="JP">— ch</span></span>
+            <span class="band-name"><span class="serif">Japan</span><span class="native">日本</span></span>
+          </button>
+          <button class="band" type="button" data-view="KR">
+            <span class="band-top"><span>Band 02</span><span data-count="KR">— ch</span></span>
+            <span class="band-name"><span class="serif">Korea</span><span class="native">한국</span></span>
+          </button>
+        </div>
       </div>
-    </div>
-    <div class="transport">
-      <button class="icon-btn" id="prev" type="button" title="Previous station" aria-label="Previous station">⏮</button>
-      <button class="icon-btn big" id="toggle" type="button" title="Play / Stop (Space)" aria-label="Play">▶</button>
-      <button class="icon-btn" id="next" type="button" title="Next station" aria-label="Next station">⏭</button>
-    </div>
-    <div class="extras">
-      <button class="icon-btn" id="np-fav" type="button" title="Add to favorites" aria-label="Add to favorites">☆</button>
-      <a class="icon-btn" id="np-home" target="_blank" rel="noopener" title="Station website" aria-label="Station website">🌐</a>
-      <button class="icon-btn" id="mute" type="button" title="Mute (M)" aria-label="Mute">🔊</button>
-      <input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume">
-    </div>
+      <div class="group hide-sm">
+        <span class="label">Character</span>
+        <div id="genres" class="links"></div>
+      </div>
+      <div class="group">
+        <span class="label hide-sm">Library</span>
+        <div class="links library">
+          <button class="link" type="button" data-view="FAV"><span>Favorites</span><span class="mono-sm" data-count="FAV"></span></button>
+          <button class="link" type="button" data-view="RECENT"><span>Recently played</span><span class="mono-sm" data-count="RECENT"></span></button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="channels">
+      <div class="channels-head">
+        <div>
+          <span class="label" id="kicker">Band 01</span>
+          <h1 id="title"></h1>
+        </div>
+        <div class="tools">
+          <select id="sort" class="tool" aria-label="Sort channels">
+            <option value="popular">Sort · Popular</option>
+            <option value="votes">Sort · Most voted</option>
+            <option value="name">Sort · Name</option>
+            <option value="bitrate">Sort · Quality</option>
+          </select>
+          <label class="tool check"><input id="secure" type="checkbox"> HTTPS only</label>
+          <button id="random" class="tool" type="button">Random</button>
+        </div>
+      </div>
+      <div class="chips hide-lg" id="genres-sm" aria-label="Character"></div>
+      <p id="status" class="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col" class="c-ch">Ch</th>
+              <th scope="col" class="c-name">Station</th>
+              <th scope="col" class="c-city">City</th>
+              <th scope="col" class="c-char">Character</th>
+              <th scope="col" class="c-stream">Stream</th>
+              <th scope="col" class="c-q">Quality</th>
+              <th scope="col" class="c-fav"><span class="sr">Favorite</span></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <footer class="credits">
+        Station data and logos from the community-run <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">Radio Browser</a> directory.
+        Streams and logos belong to their broadcasters. Some stations may be geo-restricted or offline.
+      </footer>
+    </main>
+
+    <aside class="deck" id="deck" aria-label="Now playing">
+      <span class="vertical" id="deck-vertical" aria-hidden="true">日本のラジオ</span>
+      <span class="label hide-sm" id="deck-kicker">Now playing</span>
+      <div class="deck-id">
+        <span class="plate plate-lg" id="deck-plate"><span class="mono-gram">—</span></span>
+        <div class="deck-text">
+          <div class="deck-name" id="deck-name">Pick a channel</div>
+          <div class="deck-meta" id="deck-meta">Choose a station from the list to start listening.</div>
+          <div class="deck-state" id="deck-state"></div>
+        </div>
+      </div>
+      <div class="meter hide-sm" aria-hidden="true">
+        <div class="meter-row"><span>L</span><div class="segs" id="vu-l"></div></div>
+        <div class="meter-row"><span>R</span><div class="segs" id="vu-r"></div></div>
+        <div class="meter-scale"><span>−40</span><span>−20</span><span>−10</span><span>−5</span><span>0</span><span>+3</span></div>
+      </div>
+      <div class="transport">
+        <button class="key hide-sm" id="prev" type="button" aria-label="Previous channel" title="Previous (P)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16zM5 19V5"/></svg>
+          <span>Prev</span>
+        </button>
+        <button class="key key-main" id="toggle" type="button" aria-label="Play" title="Play / stop (Space)">
+          <svg class="i-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>
+          <svg class="i-stop" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+          <span id="toggle-label">Play</span>
+        </button>
+        <button class="key hide-sm" id="next" type="button" aria-label="Next channel" title="Next (N)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4zM19 5v14"/></svg>
+          <span>Next</span>
+        </button>
+      </div>
+      <div class="deck-actions hide-sm">
+        <button class="key-sm" id="fav-cur" type="button" title="Favorite (F)">
+          <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>
+          <span id="fav-cur-label">Favorite</span>
+        </button>
+        <a class="key-sm" id="home" target="_blank" rel="noopener" aria-disabled="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+          <span>Website</span>
+        </a>
+        <button class="key-sm" id="mute" type="button" title="Mute (M)"><span id="mute-label">Mute</span></button>
+      </div>
+      <label class="level hide-sm">
+        <span class="level-row"><span class="label">Output level</span><span class="mono-sm" id="vol-readout">80%</span></span>
+        <input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume">
+        <span class="ticks" aria-hidden="true"></span>
+      </label>
+      <div class="legend hide-sm">
+        <span class="label">Controls</span>
+        <div class="legend-grid">
+          <span><kbd>␣</kbd>Play / stop</span>
+          <span><kbd>/</kbd>Search</span>
+          <span><kbd>N</kbd>Next</span>
+          <span><kbd>P</kbd>Previous</span>
+          <span><kbd>F</kbd>Favorite</span>
+          <span><kbd>M</kbd>Mute</span>
+        </div>
+      </div>
+    </aside>
   </div>
 
   <audio id="audio" preload="none"></audio>
+  <script src="logos.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

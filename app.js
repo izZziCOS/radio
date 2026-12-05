@@ -1,8 +1,8 @@
-/* JP · KR Radio — static, no build step. Station data: https://www.radio-browser.info */
+/* JP·KR Radio Console — static, no build step. Station data: https://www.radio-browser.info */
 (() => {
   'use strict';
 
-  // Radio Browser public mirrors (all serve CORS-enabled JSON over HTTPS).
+  // Radio Browser public mirrors (CORS-enabled JSON over HTTPS).
   const API_HOSTS = [
     'https://de1.api.radio-browser.info',
     'https://de2.api.radio-browser.info',
@@ -11,33 +11,47 @@
   ];
   const HLS_JS = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
   const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 h
-  const TABS = ['JP', 'KR', 'FAV'];
+  const CACHE_VERSION = 2;
+  const RECENT_MAX = 20;
   const PAGE_IS_HTTPS = location.protocol === 'https:';
+  const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const LOGO_OVERRIDES = window.LOGO_OVERRIDES || {};
+
+  const BANDS = {
+    JP: { no: '01', name: 'Japan', native: '日本', vertical: '日本のラジオ' },
+    KR: { no: '02', name: 'Korea', native: '한국', vertical: '한국라디오' },
+  };
+  const LIBRARY = {
+    FAV: { name: 'Favorites', kicker: 'Library' },
+    RECENT: { name: 'Recently played', kicker: 'Library' },
+  };
+
+  // "Character" filters, matched against station tags.
+  const GENRES = [
+    { id: 'all', label: 'All', re: null },
+    { id: 'news', label: 'News & talk', re: /news|talk|information|politic|뉴스|ニュース/i },
+    { id: 'pop', label: 'Pop & hits', re: /pop|hits|top ?40|oldies|city ?pop|idol|dance/i },
+    { id: 'jazz', label: 'Jazz & classical', re: /jazz|classical|baroque|lo-?fi|ambient|chill|easy|lounge|gugak|piano/i },
+    { id: 'anime', label: 'Anime & games', re: /anime|game|vgm|touhou|vocaloid|otaku|soundtrack|miku/i },
+  ];
 
   const $ = (sel) => document.querySelector(sel);
   const audio = $('#audio');
   const els = {
-    tabs: document.querySelectorAll('.tab'),
-    search: $('#search'),
-    sort: $('#sort'),
-    secure: $('#secure'),
-    random: $('#random'),
-    status: $('#status'),
-    list: $('#stations'),
-    player: $('#player'),
-    npLogo: $('#np-logo'),
-    npName: $('#np-name'),
-    npState: $('#np-state'),
-    npFav: $('#np-fav'),
-    npHome: $('#np-home'),
-    prev: $('#prev'),
-    next: $('#next'),
-    toggle: $('#toggle'),
-    mute: $('#mute'),
-    volume: $('#volume'),
+    lamp: $('#lamp'), lampText: $('#lamp-text'), clock: $('#clock'),
+    search: $('#search'), sort: $('#sort'), secure: $('#secure'), random: $('#random'),
+    viewButtons: document.querySelectorAll('[data-view]'),
+    genres: $('#genres'), genresSm: $('#genres-sm'),
+    kicker: $('#kicker'), title: $('#title'), status: $('#status'), rows: $('#rows'),
+    deckVertical: $('#deck-vertical'), deckKicker: $('#deck-kicker'), deckPlate: $('#deck-plate'),
+    deckName: $('#deck-name'), deckMeta: $('#deck-meta'), deckState: $('#deck-state'),
+    vuL: $('#vu-l'), vuR: $('#vu-r'),
+    prev: $('#prev'), next: $('#next'), toggle: $('#toggle'), toggleLabel: $('#toggle-label'),
+    favCur: $('#fav-cur'), favCurLabel: $('#fav-cur-label'), home: $('#home'),
+    mute: $('#mute'), muteLabel: $('#mute-label'), volume: $('#volume'), volReadout: $('#vol-readout'),
   };
 
-  // ---------- persistent settings ----------
+  // ---------- persistence ----------
   const store = {
     get(key, fallback) {
       try {
@@ -51,16 +65,19 @@
   };
 
   const state = {
-    tab: 'JP',
+    view: 'JP',
+    genre: 'all',
     lists: { JP: null, KR: null },
     loading: {},
     query: '',
     sort: store.get('sort', 'popular'),
     secureOnly: store.get('secureOnly', false),
-    favs: store.get('favs', {}),          // id -> station
+    favs: store.get('favs', {}),
+    recent: store.get('recent', []),
     visible: [],
     current: null,
     playing: false,
+    phase: 'standby', // standby | tuning | live | error
     hls: null,
     host: null,
   };
@@ -102,9 +119,9 @@
       name: (s.name || 'Unnamed station').trim(),
       url: (s.url_resolved || s.url || '').trim(),
       homepage: s.homepage || '',
-      favicon: s.favicon || '',
+      favicon: (s.favicon || '').trim(),
       tags: (s.tags || '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 4),
-      codec: s.codec || '',
+      codec: s.codec && s.codec !== 'UNKNOWN' ? s.codec : '',
       bitrate: s.bitrate || 0,
       hls: !!s.hls,
       votes: s.votes || 0,
@@ -118,7 +135,7 @@
     const seenUrl = new Set();
     const seenName = new Set();
     const out = [];
-    for (const s of stations) { // input is sorted by popularity, so the first copy wins
+    for (const s of stations) { // sorted by popularity, so the first copy wins
       const nameKey = s.name.toLowerCase().replace(/\s+/g, ' ');
       if (!s.url || seenUrl.has(s.url) || seenName.has(nameKey)) continue;
       seenUrl.add(s.url);
@@ -128,16 +145,29 @@
     return out;
   }
 
-  async function loadCountry(cc, force = false) {
+  async function loadCountry(cc) {
     const cached = store.get('cache.' + cc, null);
-    if (!force && cached && Date.now() - cached.t < CACHE_TTL) return cached.data;
-
+    if (cached && cached.v === CACHE_VERSION && Date.now() - cached.t < CACHE_TTL) return cached.data;
     const raw = await api(
       `/json/stations/search?countrycode=${cc}&hidebroken=true&order=clickcount&reverse=true&limit=1000`
     );
     const data = dedupe(raw.map(slim).filter((s) => /^https?:\/\//i.test(s.url)));
-    store.set('cache.' + cc, { t: Date.now(), data });
+    store.set('cache.' + cc, { v: CACHE_VERSION, t: Date.now(), data });
     return data;
+  }
+
+  function ensureLoaded(cc) {
+    if (state.lists[cc]) return Promise.resolve();
+    if (!state.loading[cc]) {
+      state.loading[cc] = loadCountry(cc)
+        .then((data) => { state.lists[cc] = data; updateCounts(); })
+        .catch((err) => {
+          console.error(err);
+          if (state.view === cc) setStatus('Could not reach the station directory.', () => selectView(cc));
+        })
+        .finally(() => { delete state.loading[cc]; });
+    }
+    return state.loading[cc];
   }
 
   function registerClick(station) {
@@ -145,12 +175,103 @@
     if (station.id) api('/json/url/' + encodeURIComponent(station.id)).catch(() => {});
   }
 
-  // ---------- filtering / sorting ----------
+  // ---------- helpers ----------
   const isSecure = (s) => s.url.toLowerCase().startsWith('https:');
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  function el(tag, className, text) {
+    const n = document.createElement(tag);
+    if (className) n.className = className;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function svgStar(size) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', size); svg.setAttribute('height', size);
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8'); svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z');
+    svg.appendChild(p);
+    return svg;
+  }
+
+  function initials(name) {
+    const clean = name.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (!words.length) return '·';
+    const first = [...words[0]];
+    // CJK names: a single character reads better than two.
+    if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(first[0])) return first[0];
+    if (words.length === 1) return (first[0] + (first[1] || '')).toUpperCase();
+    return (first[0] + [...words[1]][0]).toUpperCase();
+  }
+
+  function logoUrl(s) {
+    const override = LOGO_OVERRIDES[s.id] || LOGO_OVERRIDES[s.name.toLowerCase()];
+    const url = override || s.favicon;
+    if (!/^https?:\/\//i.test(url)) return '';
+    return PAGE_IS_HTTPS ? url.replace(/^http:/i, 'https:') : url;
+  }
+
+  /**
+   * A square "plate": the station's logo on an ivory card, or a Bodoni monogram when
+   * there is no logo, it fails to load, or it is too small to look sharp at this size.
+   */
+  function fillPlate(plate, s, minPx) {
+    plate.replaceChildren(el('span', 'mono-gram', s ? initials(s.name) : '—'));
+    plate.classList.remove('has-logo');
+    const url = s && logoUrl(s);
+    if (!url) return;
+    const img = new Image();
+    img.alt = '';
+    img.decoding = 'async';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => {
+      // SVGs report 0 or tiny intrinsic sizes but scale cleanly.
+      const isSvg = /\.svg(\?|$)/i.test(url);
+      if (isSvg || Math.max(img.naturalWidth, img.naturalHeight) >= minPx) plate.classList.add('has-logo');
+      else img.remove();
+    };
+    img.onerror = () => img.remove();
+    img.src = url;
+    plate.appendChild(img);
+  }
+
+  function qualityBars(s) {
+    const b = s.bitrate;
+    if (!b) return 0;
+    if (b < 64) return 1;
+    if (b < 96) return 2;
+    if (b < 128) return 3;
+    if (b < 192) return 4;
+    return 5;
+  }
+
+  function streamLabel(s) {
+    if (s.hls && !s.codec) return 'HLS';
+    return [s.codec || '—', s.bitrate ? String(s.bitrate) : ''].filter(Boolean).join(' · ');
+  }
+
+  const genreOf = (id) => GENRES.find((g) => g.id === id) || GENRES[0];
+  const matchesGenre = (s, g) => !g.re || s.tags.some((t) => g.re.test(t)) || g.re.test(s.name);
+
+  // ---------- data for the current view ----------
+  function baseList() {
+    if (state.view === 'FAV') return Object.values(state.favs);
+    if (state.view === 'RECENT') return state.recent;
+    return state.lists[state.view] || [];
+  }
 
   function computeVisible() {
-    let list = state.tab === 'FAV' ? Object.values(state.favs) : state.lists[state.tab] || [];
+    let list = baseList();
     if (state.secureOnly) list = list.filter(isSecure);
+    const g = genreOf(state.genre);
+    if (g.re) list = list.filter((s) => matchesGenre(s, g));
 
     const q = state.query.trim().toLowerCase();
     if (q) {
@@ -160,7 +281,7 @@
         s.tags.some((t) => t.toLowerCase().includes(q))
       );
     }
-
+    if (state.view === 'RECENT') return list; // keep play order
     const by = {
       popular: (a, b) => b.clicks - a.clicks,
       votes: (a, b) => b.votes - a.votes,
@@ -171,154 +292,174 @@
   }
 
   // ---------- rendering ----------
-  function initials(name) {
-    const clean = name.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
-    const words = clean.split(/\s+/).filter(Boolean);
-    if (!words.length) return '📻';
-    if (words.length === 1) return [...words[0]].slice(0, 2).join('').toUpperCase();
-    return ([...words[0]][0] + [...words[1]][0]).toUpperCase();
-  }
-
-  function fillLogo(el, station, withEq = false) {
-    el.textContent = initials(station.name);
-    if (/^https?:\/\//i.test(station.favicon)) {
-      const img = new Image();
-      img.alt = '';
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      img.referrerPolicy = 'no-referrer';
-      img.src = PAGE_IS_HTTPS ? station.favicon.replace(/^http:/i, 'https:') : station.favicon;
-      img.onerror = () => img.remove();
-      el.appendChild(img);
-    }
-    if (withEq) {
-      const eq = document.createElement('span');
-      eq.className = 'eq';
-      eq.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
-      el.appendChild(eq);
-    }
-  }
-
-  function el(tag, className, text) {
-    const n = document.createElement(tag);
-    if (className) n.className = className;
-    if (text != null) n.textContent = text;
-    return n;
-  }
-
-  function renderCard(s) {
-    const li = el('li', 'card');
-    li.dataset.id = s.id;
-
-    const main = el('button', 'card-main');
-    main.type = 'button';
-    main.dataset.action = 'play';
-    main.title = 'Play ' + s.name;
-
-    const logo = el('span', 'logo');
-    fillLogo(logo, s, true);
-
-    const info = el('div', 'info');
-    info.appendChild(el('div', 'name', s.name));
-
-    const metaParts = [];
-    if (state.tab === 'FAV') metaParts.push(s.cc === 'KR' ? '🇰🇷' : s.cc === 'JP' ? '🇯🇵' : s.cc);
-    if (s.region) metaParts.push(s.region);
-    if (s.codec) metaParts.push(s.codec + (s.bitrate ? ` ${s.bitrate} kbps` : ''));
-    info.appendChild(el('div', 'meta', metaParts.join(' · ') || ' '));
-
-    const tags = el('div', 'tags');
-    if (!isSecure(s)) {
-      const warn = el('span', 'tag warn', 'HTTP');
-      warn.title = 'This station only lists an insecure stream; it may be blocked on HTTPS pages.';
-      tags.appendChild(warn);
-    }
-    for (const t of s.tags) tags.appendChild(el('span', 'tag', t));
-    info.appendChild(tags);
-
-    main.append(logo, info);
-
-    const fav = el('button', 'fav' + (state.favs[s.id] ? ' on' : ''), state.favs[s.id] ? '★' : '☆');
-    fav.type = 'button';
-    fav.dataset.action = 'fav';
-    fav.title = state.favs[s.id] ? 'Remove from favorites' : 'Add to favorites';
-    fav.setAttribute('aria-label', fav.title);
-
-    li.append(main, fav);
-    return li;
-  }
-
   function setStatus(text, retry) {
     els.status.textContent = text;
     if (retry) {
-      const b = el('button', 'btn', 'Retry');
+      const b = el('button', 'tool', 'Retry');
       b.type = 'button';
       b.onclick = retry;
       els.status.appendChild(b);
     }
   }
 
+  function renderHeader() {
+    const band = BANDS[state.view];
+    const lib = LIBRARY[state.view];
+    els.title.replaceChildren();
+    if (band) {
+      els.title.append(el('span', null, band.name), el('span', 'native', band.native));
+    } else {
+      els.title.append(el('span', null, lib.name));
+    }
+    for (const b of els.viewButtons) b.setAttribute('aria-pressed', String(b.dataset.view === state.view));
+    if (!state.current && band) els.deckVertical.textContent = band.vertical;
+    renderGenres();
+  }
+
+  function renderGenres() {
+    const list = baseList();
+    const make = (cls) => GENRES.map((g) => {
+      const n = g.re ? list.filter((s) => matchesGenre(s, g)).length : list.length;
+      const b = el('button', cls);
+      b.type = 'button';
+      b.dataset.genre = g.id;
+      b.setAttribute('aria-pressed', String(state.genre === g.id));
+      if (cls === 'link') b.append(el('span', null, g.label), el('span', 'mono-sm', list.length ? String(n) : ''));
+      else b.textContent = g.label;
+      return b;
+    });
+    els.genres.replaceChildren(...make('link'));
+    els.genresSm.replaceChildren(...make('chip'));
+  }
+
+  function updateCounts() {
+    for (const node of document.querySelectorAll('[data-count]')) {
+      const k = node.dataset.count;
+      let n = null;
+      if (k === 'FAV') n = Object.keys(state.favs).length;
+      else if (k === 'RECENT') n = state.recent.length;
+      else if (state.lists[k]) n = state.lists[k].length;
+      node.textContent = n == null ? '— ch' : (k in BANDS ? n + ' ch' : (n ? String(n) : ''));
+    }
+  }
+
+  function renderRow(s, i) {
+    const tr = el('tr');
+    tr.dataset.id = s.id;
+
+    tr.appendChild(el('td', 'c-ch', pad2(i + 1)));
+
+    const tdName = el('td');
+    const btn = el('button', 'station-btn');
+    btn.type = 'button';
+    btn.dataset.action = 'play';
+    const plate = el('span', 'plate');
+    fillPlate(plate, s, 32);
+    const name = el('span', 'st-name', s.name);
+    btn.append(plate, name);
+    if (!isSecure(s)) {
+      const badge = el('span', 'badge', 'HTTP');
+      badge.title = 'Insecure stream: may be blocked on HTTPS pages';
+      btn.appendChild(badge);
+    }
+    tdName.appendChild(btn);
+    tr.appendChild(tdName);
+
+    const city = s.region || (state.view in BANDS ? '—' : (BANDS[s.cc] ? BANDS[s.cc].name : s.cc));
+    tr.appendChild(el('td', 'c-city', city));
+    tr.appendChild(el('td', 'c-char', s.tags.join(', ') || '—'));
+    tr.appendChild(el('td', 'c-stream', streamLabel(s)));
+
+    const tdQ = el('td', 'c-q');
+    const bars = el('span', 'bars');
+    const q = qualityBars(s);
+    bars.title = s.bitrate ? `${s.bitrate} kbps` : 'Bitrate unknown';
+    bars.setAttribute('aria-label', s.bitrate ? `Quality ${q} of 5, ${s.bitrate} kbps` : 'Quality unknown');
+    for (let k = 1; k <= 5; k++) bars.appendChild(el('i', k <= q ? 'on' : ''));
+    tdQ.appendChild(bars);
+    tr.appendChild(tdQ);
+
+    const tdFav = el('td', 'c-fav');
+    const fav = el('button', 'fav-btn' + (state.favs[s.id] ? ' on' : ''));
+    fav.type = 'button';
+    fav.dataset.action = 'fav';
+    fav.setAttribute('aria-label', (state.favs[s.id] ? 'Remove ' : 'Add ') + s.name + (state.favs[s.id] ? ' from favorites' : ' to favorites'));
+    fav.appendChild(svgStar(16));
+    tdFav.appendChild(fav);
+    tr.appendChild(tdFav);
+    return tr;
+  }
+
   function render() {
     state.visible = computeVisible();
+    const band = BANDS[state.view];
+    const total = baseList().length;
+    els.kicker.textContent = band
+      ? `Band ${band.no} — ${state.lists[state.view] ? total + ' channels' : 'tuning…'}`
+      : `Library — ${total} ${total === 1 ? 'channel' : 'channels'}`;
+
     const frag = document.createDocumentFragment();
-    for (const s of state.visible) frag.appendChild(renderCard(s));
-    els.list.replaceChildren(frag);
+    state.visible.forEach((s, i) => frag.appendChild(renderRow(s, i)));
+    els.rows.replaceChildren(frag);
 
-    if (!state.visible.length) {
-      let msg = 'No stations match your search.';
-      if (state.tab === 'FAV' && !Object.keys(state.favs).length) msg = 'No favorites yet — tap ☆ on any station to save it here.';
-      els.list.appendChild(el('li', 'empty', msg));
+    if (!state.visible.length && (!band || state.lists[state.view])) {
+      let msg = 'No channels match.';
+      if (state.view === 'FAV' && !total) msg = 'No favorites yet. Tap the star on any channel to keep it here.';
+      if (state.view === 'RECENT' && !total) msg = 'Nothing played yet.';
+      const tr = el('tr', 'empty');
+      const td = el('td', null, msg);
+      td.colSpan = 7;
+      tr.appendChild(td);
+      els.rows.appendChild(tr);
     }
-
-    if (state.tab !== 'FAV' && !state.lists[state.tab]) return; // still loading
-    const total = state.tab === 'FAV' ? Object.keys(state.favs).length : state.lists[state.tab].length;
-    setStatus(`${state.visible.length} of ${total} stations`);
-    markPlaying();
+    if (!band || state.lists[state.view]) {
+      setStatus(state.visible.length === total ? '' : `Showing ${state.visible.length} of ${total}`);
+    }
+    renderGenres();
+    markCurrent();
   }
 
-  function markPlaying() {
-    for (const card of els.list.querySelectorAll('.card.playing')) card.classList.remove('playing', 'paused');
+  function markCurrent() {
+    for (const tr of els.rows.querySelectorAll('tr.is-current')) tr.classList.remove('is-current', 'is-live');
     if (!state.current) return;
-    const card = els.list.querySelector(`.card[data-id="${CSS.escape(state.current.id)}"]`);
-    if (card) card.classList.add('playing', ...(state.playing ? [] : ['paused']));
-  }
-
-  async function selectTab(tab) {
-    if (!TABS.includes(tab)) tab = 'JP';
-    state.tab = tab;
-    document.body.dataset.tab = tab;
-    for (const t of els.tabs) t.setAttribute('aria-selected', String(t.dataset.tab === tab));
-    if (location.hash.slice(1).toUpperCase() !== tab) history.replaceState(null, '', '#' + tab.toLowerCase());
-
-    if (tab === 'FAV' || state.lists[tab]) return render();
-
-    els.list.replaceChildren();
-    setStatus('Loading stations…');
-    await ensureLoaded(tab);
-    if (state.tab === tab && state.lists[tab]) render();
-  }
-
-  async function ensureLoaded(cc, force = false) {
-    if (state.lists[cc] && !force) return;
-    if (!state.loading[cc]) {
-      state.loading[cc] = loadCountry(cc, force)
-        .then((data) => { state.lists[cc] = data; })
-        .catch((err) => {
-          console.error(err);
-          if (state.tab === cc) setStatus('Could not reach the station directory. ', () => selectTab(cc));
-        })
-        .finally(() => { delete state.loading[cc]; });
+    const tr = els.rows.querySelector(`tr[data-id="${CSS.escape(state.current.id)}"]`);
+    if (tr) {
+      tr.classList.add('is-current');
+      tr.classList.toggle('is-live', state.phase === 'live');
     }
-    return state.loading[cc];
   }
 
-  // ---------- favorites ----------
+  async function selectView(view) {
+    if (!(view in BANDS) && !(view in LIBRARY)) view = 'JP';
+    if (view !== state.view) state.genre = 'all';
+    state.view = view;
+    const hash = '#' + view.toLowerCase();
+    if (location.hash !== hash) history.replaceState(null, '', hash);
+    renderHeader();
+
+    if (view in LIBRARY || state.lists[view]) return render();
+    els.rows.replaceChildren();
+    render();
+    setStatus('Tuning in to the directory…');
+    await ensureLoaded(view);
+    if (state.view === view && state.lists[view]) render();
+  }
+
+  // ---------- favorites & recent ----------
   function toggleFav(station) {
     if (state.favs[station.id]) delete state.favs[station.id];
     else state.favs[station.id] = station;
     store.set('favs', state.favs);
+    updateCounts();
     render();
-    updatePlayerBar();
+    updateDeck();
+  }
+
+  function pushRecent(station) {
+    state.recent = [station, ...state.recent.filter((s) => s.id !== station.id)].slice(0, RECENT_MAX);
+    store.set('recent', state.recent);
+    updateCounts();
+    if (state.view === 'RECENT') render();
   }
 
   // ---------- playback ----------
@@ -342,18 +483,16 @@
     audio.load();
   }
 
-  function streamUrl(s) {
-    // Mixed content: try the https:// variant when the page is served over HTTPS.
-    return PAGE_IS_HTTPS ? s.url.replace(/^http:/i, 'https:') : s.url;
-  }
+  const streamUrl = (s) => (PAGE_IS_HTTPS ? s.url.replace(/^http:/i, 'https:') : s.url);
 
   async function play(station) {
     teardown();
+    const changed = !state.current || state.current.id !== station.id;
     state.current = station;
     state.playing = true;
-    setPlayerState('Connecting…');
-    updatePlayerBar();
-    markPlaying();
+    setPhase('tuning');
+    if (changed) renderDeckIdentity();
+    pushRecent(station);
 
     const url = streamUrl(station);
     const isHls = station.hls || /\.m3u8($|\?)/i.test(url);
@@ -382,9 +521,7 @@
   function stop() {
     state.playing = false;
     teardown();
-    setPlayerState('Stopped');
-    updatePlayerBar();
-    markPlaying();
+    setPhase('standby');
   }
 
   function toggle() {
@@ -392,7 +529,7 @@
       if (state.visible.length) play(state.visible[0]);
       return;
     }
-    // Live radio: "pause" stops the stream so resuming jumps back to live.
+    // Live radio: stopping drops the stream so resuming rejoins the live broadcast.
     state.playing ? stop() : play(state.current);
   }
 
@@ -400,74 +537,137 @@
     if (err) console.warn(err);
     state.playing = false;
     teardown();
-    const insecure = !isSecure(station) && PAGE_IS_HTTPS;
-    setPlayerState(
-      insecure
-        ? 'Unavailable — this station only offers an HTTP stream'
-        : 'Stream unavailable — the station may be offline or geo-blocked',
-      'err'
-    );
-    updatePlayerBar();
-    markPlaying();
+    setPhase('error', !isSecure(station) && PAGE_IS_HTTPS
+      ? 'No signal. This station only offers an insecure (HTTP) stream.'
+      : 'No signal. The station may be offline or geo-restricted.');
   }
 
   function step(dir) {
     const list = state.visible;
     if (!list.length) return;
     const i = state.current ? list.findIndex((s) => s.id === state.current.id) : -1;
-    const next = i === -1 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length;
-    play(list[next]);
+    const n = i === -1 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length;
+    play(list[n]);
   }
 
-  function setPlayerState(text, cls = '') {
-    els.npState.textContent = text;
-    els.npState.className = 'np-state' + (cls ? ' ' + cls : '');
+  function setPhase(phase, message) {
+    state.phase = phase;
+    const lamp = { standby: 'Standby', tuning: 'Tuning', live: 'On air', error: 'No signal' }[phase];
+    els.lamp.dataset.state = phase;
+    els.lampText.textContent = lamp;
+    const deckText = {
+      standby: state.current ? 'Stopped · play rejoins live' : '',
+      tuning: 'Tuning…',
+      live: '● On air',
+      error: message || 'No signal',
+    }[phase];
+    els.deckState.textContent = deckText;
+    els.deckState.className = 'deck-state' + (phase === 'live' ? ' live' : phase === 'error' ? ' err' : '');
+    updateDeck();
+    markCurrent();
+    meter(phase === 'live');
   }
 
-  let shownStationId = null;
-  function updatePlayerBar() {
+  audio.addEventListener('playing', () => { if (state.playing) setPhase('live'); });
+  audio.addEventListener('waiting', () => { if (state.playing && state.phase === 'live') setPhase('tuning'); });
+  audio.addEventListener('error', () => {
+    if (state.playing && state.current && !state.hls && audio.getAttribute('src')) fail(state.current);
+  });
+
+  // ---------- deck ----------
+  function renderDeckIdentity() {
     const s = state.current;
     if (!s) return;
-    els.player.hidden = false;
-    if (shownStationId !== s.id) {
-      shownStationId = s.id;
-      els.npName.textContent = s.name;
-      els.npName.title = s.name;
-      els.npLogo.replaceChildren();
-      fillLogo(els.npLogo, s);
-      document.title = `${s.name} — JP · KR Radio`;
-      if (/^https?:\/\//i.test(s.homepage)) {
-        els.npHome.href = s.homepage;
-        els.npHome.removeAttribute('aria-disabled');
-      } else {
-        els.npHome.removeAttribute('href');
-        els.npHome.setAttribute('aria-disabled', 'true');
-      }
-      updateMediaSession(s);
+    fillPlate(els.deckPlate, s, 96);
+    els.deckName.textContent = s.name;
+    els.deckName.title = s.name;
+    const bits = [s.region, BANDS[s.cc] ? BANDS[s.cc].name : s.cc, streamLabel(s)].filter((x) => x && x !== '—');
+    els.deckMeta.replaceChildren(el('div', null, bits.join(' · ')));
+    if (s.tags.length) {
+      const t = el('div', null, s.tags.join(', '));
+      t.style.cssText = 'font-family: var(--sans); letter-spacing: 0; color: var(--soft); font-size: 13px; margin-top: 6px';
+      els.deckMeta.appendChild(t);
     }
-    els.toggle.textContent = state.playing ? '■' : '▶';
-    els.toggle.setAttribute('aria-label', state.playing ? 'Stop' : 'Play');
-    const fav = !!state.favs[s.id];
-    els.npFav.textContent = fav ? '★' : '☆';
-    els.npFav.classList.toggle('on', fav);
-    els.npFav.title = fav ? 'Remove from favorites' : 'Add to favorites';
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = state.playing ? 'playing' : 'paused';
+    els.deckVertical.textContent = (BANDS[s.cc] || BANDS.JP).vertical;
+    document.title = `${s.name} — JP·KR Radio Console`;
+    if (/^https?:\/\//i.test(s.homepage)) {
+      els.home.href = s.homepage;
+      els.home.removeAttribute('aria-disabled');
+    } else {
+      els.home.removeAttribute('href');
+      els.home.setAttribute('aria-disabled', 'true');
+    }
+    updateMediaSession(s);
+  }
+
+  function updateDeck() {
+    const s = state.current;
+    const on = state.playing;
+    els.toggle.classList.toggle('is-playing', on);
+    els.toggle.setAttribute('aria-label', on ? 'Stop' : 'Play');
+    els.toggleLabel.textContent = on ? 'Stop' : 'Play';
+    if (s) {
+      const i = state.visible.findIndex((x) => x.id === s.id);
+      els.deckKicker.textContent = i === -1 ? 'Now playing' : `Now playing · Ch ${pad2(i + 1)}`;
+      const fav = !!state.favs[s.id];
+      els.favCur.classList.toggle('on', fav);
+      els.favCurLabel.textContent = fav ? 'Saved' : 'Favorite';
+    }
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
+  }
+
+  // Decorative level meter. Browsers do not let a page analyse audio from other sites'
+  // streams without CORS, so this animates while a station is live rather than measuring it.
+  const SEGS = 28;
+  const segEls = [els.vuL, els.vuR].map((row) => {
+    const out = [];
+    for (let i = 0; i < SEGS; i++) {
+      const seg = el('i', i >= SEGS - 4 ? 'hot' : '');
+      row.appendChild(seg);
+      out.push(seg);
+    }
+    return out;
+  });
+  const levels = [0, 0];
+  let meterRaf = 0;
+  let meterLast = 0;
+  function paintMeter() {
+    segEls.forEach((segs, ch) => {
+      const lit = Math.round(levels[ch]);
+      segs.forEach((seg, i) => seg.classList.toggle('on', i < lit));
+    });
+  }
+  function meter(on) {
+    cancelAnimationFrame(meterRaf);
+    if (!on) { levels[0] = levels[1] = 0; paintMeter(); return; }
+    if (REDUCED_MOTION) { levels[0] = 20; levels[1] = 19; paintMeter(); return; }
+    const tick = (t) => {
+      if (t - meterLast > 70) {
+        meterLast = t;
+        for (let ch = 0; ch < 2; ch++) {
+          const target = 15 + Math.random() * 9 + (Math.random() < 0.08 ? 4 : 0);
+          levels[ch] += (target - levels[ch]) * (target > levels[ch] ? 0.6 : 0.25);
+        }
+        paintMeter();
+      }
+      meterRaf = requestAnimationFrame(tick);
+    };
+    meterRaf = requestAnimationFrame(tick);
   }
 
   function updateMediaSession(s) {
     if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
-    const country = s.cc === 'KR' ? 'South Korea' : s.cc === 'JP' ? 'Japan' : s.cc;
+    const logo = logoUrl(s);
     navigator.mediaSession.metadata = new MediaMetadata({
       title: s.name,
-      artist: [s.region, country].filter(Boolean).join(', '),
-      album: 'JP · KR Radio',
-      artwork: /^https:\/\//i.test(s.favicon) ? [{ src: s.favicon, sizes: '512x512' }] : [],
+      artist: [s.region, BANDS[s.cc] ? BANDS[s.cc].name : s.cc].filter(Boolean).join(', '),
+      album: 'JP·KR Radio Console',
+      artwork: /^https:\/\//i.test(logo) ? [{ src: logo, sizes: '512x512' }] : [],
     });
   }
 
   function setupMediaSession() {
     if (!('mediaSession' in navigator)) return;
-    const ms = navigator.mediaSession;
     const handlers = {
       play: () => state.current && !state.playing && play(state.current),
       pause: () => state.playing && stop(),
@@ -476,31 +676,40 @@
       nexttrack: () => step(1),
     };
     for (const [action, fn] of Object.entries(handlers)) {
-      try { ms.setActionHandler(action, fn); } catch { /* unsupported action */ }
+      try { navigator.mediaSession.setActionHandler(action, fn); } catch { /* unsupported */ }
     }
   }
 
-  audio.addEventListener('playing', () => { if (state.playing) setPlayerState('Live', 'live'); });
-  audio.addEventListener('waiting', () => { if (state.playing) setPlayerState('Buffering…'); });
-  audio.addEventListener('error', () => {
-    if (state.playing && state.current && !state.hls && audio.getAttribute('src')) fail(state.current);
-  });
+  // ---------- clock ----------
+  function tickClock() {
+    els.clock.textContent = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
+  }
 
   // ---------- volume ----------
   function setVolume(v) {
     audio.volume = Math.min(1, Math.max(0, v));
     els.volume.value = String(audio.volume);
+    els.volReadout.textContent = Math.round(audio.volume * 100) + '%';
     store.set('volume', audio.volume);
   }
   function setMuted(m) {
     audio.muted = m;
-    els.mute.textContent = m ? '🔇' : '🔊';
-    els.mute.setAttribute('aria-label', m ? 'Unmute' : 'Mute');
+    els.muteLabel.textContent = m ? 'Unmute' : 'Mute';
+    els.volReadout.textContent = m ? 'Muted' : Math.round(audio.volume * 100) + '%';
   }
 
   // ---------- events ----------
-  for (const t of els.tabs) t.addEventListener('click', () => selectTab(t.dataset.tab));
-  window.addEventListener('hashchange', () => selectTab(location.hash.slice(1).toUpperCase()));
+  for (const b of els.viewButtons) b.addEventListener('click', () => selectView(b.dataset.view));
+  window.addEventListener('hashchange', () => selectView(location.hash.slice(1).toUpperCase()));
+
+  const pickGenre = (e) => {
+    const b = e.target.closest('[data-genre]');
+    if (!b) return;
+    state.genre = b.dataset.genre;
+    render();
+  };
+  els.genres.addEventListener('click', pickGenre);
+  els.genresSm.addEventListener('click', pickGenre);
 
   let searchTimer;
   els.search.addEventListener('input', () => {
@@ -518,33 +727,36 @@
     if (state.visible.length) play(state.visible[Math.floor(Math.random() * state.visible.length)]);
   });
 
-  els.list.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-action]');
-    if (!btn) return;
-    const id = btn.closest('.card').dataset.id;
-    const station = state.visible.find((s) => s.id === id);
+  els.rows.addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (!tr) return;
+    const station = state.visible.find((s) => s.id === tr.dataset.id);
     if (!station) return;
-    if (btn.dataset.action === 'fav') return toggleFav(station);
-    if (state.current && state.current.id === id && state.playing) stop();
+    const action = e.target.closest('[data-action]');
+    if (action && action.dataset.action === 'fav') return toggleFav(station);
+    if (state.current && state.current.id === station.id && state.playing) stop();
     else play(station);
   });
 
   els.toggle.addEventListener('click', toggle);
   els.prev.addEventListener('click', () => step(-1));
   els.next.addEventListener('click', () => step(1));
-  els.npFav.addEventListener('click', () => state.current && toggleFav(state.current));
+  els.favCur.addEventListener('click', () => state.current && toggleFav(state.current));
   els.volume.addEventListener('input', () => { setVolume(parseFloat(els.volume.value)); if (audio.muted) setMuted(false); });
   els.mute.addEventListener('click', () => setMuted(!audio.muted));
 
   document.addEventListener('keydown', (e) => {
-    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
-    if (e.key === 'Escape' && e.target === els.search) { els.search.blur(); return; }
+    const t = e.target;
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'range';
+    if (e.key === 'Escape' && t === els.search) { els.search.blur(); return; }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === '/') { e.preventDefault(); els.search.focus(); }
-    else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
-    else if (e.key === 'm' || e.key === 'M') setMuted(!audio.muted);
-    else if (e.key === 'n' || e.key === 'N') step(1);
-    else if (e.key === 'p' || e.key === 'P') step(-1);
+    const k = e.key.toLowerCase();
+    if (k === '/') { e.preventDefault(); els.search.focus(); }
+    else if (e.key === ' ' && t.tagName !== 'BUTTON' && t.tagName !== 'A') { e.preventDefault(); toggle(); }
+    else if (k === 'n') step(1);
+    else if (k === 'p') step(-1);
+    else if (k === 'f' && state.current) toggleFav(state.current);
+    else if (k === 'm') setMuted(!audio.muted);
     else if (e.key === 'ArrowUp' && e.shiftKey) { e.preventDefault(); setVolume(audio.volume + 0.05); }
     else if (e.key === 'ArrowDown' && e.shiftKey) { e.preventDefault(); setVolume(audio.volume - 0.05); }
   });
@@ -553,7 +765,10 @@
   setVolume(store.get('volume', 0.8));
   setMuted(false);
   setupMediaSession();
-  selectTab((location.hash.slice(1) || 'JP').toUpperCase());
-  // Warm the other country's list in the background so switching tabs is instant.
-  for (const cc of ['JP', 'KR']) ensureLoaded(cc);
+  tickClock();
+  setInterval(tickClock, 15000);
+  updateCounts();
+  meter(false);
+  selectView((location.hash.slice(1) || 'JP').toUpperCase());
+  for (const cc of Object.keys(BANDS)) ensureLoaded(cc);
 })();
