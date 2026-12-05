@@ -3,10 +3,13 @@
  * The site's own files are fetched network-first, so a new deploy shows up on the next load.
  * They bypass the browser's HTTP cache (GitHub Pages lets it keep files for 10 minutes) and are
  * revalidated with the server instead, which costs a 304 when nothing changed.
+ * On a connection that is up but barely working, the network gets NETWORK_TIMEOUT to answer;
+ * after that the cached copy is served, and the network answer, if it comes, updates the cache.
  * Everything else (station directory, streams, logos) goes straight to the network and is never
  * touched here.
  */
 const SHELL = 'shell-v6';
+const NETWORK_TIMEOUT = 3000;
 const SHELL_FILES = [
   './', 'index.html', 'style.css', 'app.js', 'logos.js', 'meta.js', 'nowplaying.js', 'manifest.webmanifest',
   'lib/text.js', 'lib/route.js', 'lib/store.js', 'lib/stations.js',
@@ -34,16 +37,28 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  e.respondWith(
-    // A navigation request can't be copied with new options, so rebuild it from its URL.
-    fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' })
-      .then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(SHELL).then((c) => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : Response.error())))
-  );
+  const cached = () => caches.match(req, { ignoreSearch: true })
+    .then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined));
+
+  // A navigation request can't be copied with new options, so rebuild it from its URL.
+  let update = Promise.resolve();
+  const network = fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then((res) => {
+    if (res.ok) {
+      const copy = res.clone();
+      update = caches.open(SHELL).then((c) => c.put(req, copy));
+    }
+    return res;
+  });
+  // Keep the worker alive until the cache is updated, even when the cached copy answered first.
+  e.waitUntil(network.then(() => update, () => {}));
+
+  e.respondWith(new Promise((resolve) => {
+    let done = false;
+    const answer = (res) => { if (!done && res) { done = true; resolve(res); } };
+    // Too slow: answer from the cache if it has the file; otherwise keep waiting for the network.
+    const timer = setTimeout(() => cached().then(answer), NETWORK_TIMEOUT);
+    network
+      .then((res) => { clearTimeout(timer); answer(res); })
+      .catch(() => { clearTimeout(timer); cached().then((hit) => answer(hit || Response.error())); });
+  }));
 });

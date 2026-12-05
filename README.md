@@ -19,7 +19,7 @@ A static website for listening to live Japanese 🇯🇵 and South Korean 🇰�
 - Light and dark themes. The theme button in the header (or `T`) switches between auto (follows the system setting), light and dark, and remembers the choice.
 - On phones, a mini player docked at the bottom that expands into a sheet with the full controls. On iPhone and iPad the volume slider is hidden, because iOS only allows the hardware buttons to change the volume.
 - Media keys and lock-screen controls through the Media Session API.
-- Installable as an app (PWA). The page shell works offline; the streams still need a connection.
+- Installable as an app (PWA). The page shell works offline; the streams still need a connection. On a connection that barely works, the cached page is shown after 3 seconds instead of waiting for the network.
 - The Geist fonts are served from this site (in [`fonts/`](fonts/), SIL Open Font License), so no requests go to Google.
 - Keyboard shortcuts: `Space` play/stop, `N`/`P` next/previous, `F` favorite, `M` mute, `S` sleep timer, `T` theme, `Shift+↑/↓` volume, `/` search.
 - Deep links: `#jp`, `#kr`, `#fav`, `#recent`, and links to one station such as `#jp/<station-uuid>`. The **Share** button copies the current station's link.
