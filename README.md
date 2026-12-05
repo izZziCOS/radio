@@ -33,14 +33,22 @@ The workflow in [`.github/workflows/pages.yml`](.github/workflows/pages.yml) dep
 3. Under **Build and deployment**, set **Source** to *GitHub Actions*.
 4. Push to `main`, or run the workflow from the **Actions** tab. After about a minute the site is live at `https://<your-username>.github.io/<repo-name>/`.
 
-The workflow first lints the JavaScript (ESLint) and the HTML (html-validate), and deploys only if both pass. Pull requests are linted but not deployed. It publishes every file in the repository except `.git*`, `.github`, `README.md` and the lint tooling (`package.json`, `package-lock.json`, `eslint.config.js`, `.htmlvalidate.json`).
+The workflow first lints the JavaScript (ESLint) and the HTML (html-validate) and runs the unit tests, and deploys only if all pass. Pull requests are checked but not deployed. It publishes every file in the repository except `.git*`, `.github`, `README.md`, the tests and the lint tooling (`package.json`, `package-lock.json`, `eslint.config.js`, `.htmlvalidate.json`).
 
 To run the same checks locally:
 
 ```sh
 npm install
 npm run lint
+npm test
 ```
+
+## Code layout
+
+- [`app.js`](app.js): the page itself (an ES module): lists, table, playback, deck and events.
+- [`lib/`](lib/): modules without page state, covered by the tests in [`test/`](test/): search folding (`text.js`), links (`route.js`), station data and the meta.js lookups (`stations.js`), and storage (`store.js`).
+- [`meta.js`](meta.js), [`logos.js`](logos.js): hand-made data. [`nowplaying.js`](nowplaying.js): song lookups.
+- [`sw.js`](sw.js): the service worker. Add new site files to its `SHELL_FILES` list and bump `SHELL`.
 
 ## Run locally
 

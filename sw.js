@@ -6,9 +6,10 @@
  * Everything else (station directory, streams, logos) goes straight to the network and is never
  * touched here.
  */
-const SHELL = 'shell-v5';
+const SHELL = 'shell-v6';
 const SHELL_FILES = [
   './', 'index.html', 'style.css', 'app.js', 'logos.js', 'meta.js', 'nowplaying.js', 'manifest.webmanifest',
+  'lib/text.js', 'lib/route.js', 'lib/store.js', 'lib/stations.js',
   'fonts/geist-latin.woff2', 'fonts/geist-latin-ext.woff2',
   'fonts/geist-mono-latin.woff2', 'fonts/geist-mono-latin-ext.woff2',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',

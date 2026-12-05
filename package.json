@@ -6,7 +6,8 @@
   "scripts": {
     "lint": "npm run lint:js && npm run lint:html",
     "lint:js": "eslint .",
-    "lint:html": "html-validate index.html"
+    "lint:html": "html-validate index.html",
+    "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

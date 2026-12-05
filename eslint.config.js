@@ -5,15 +5,19 @@ export default [
   { ignores: ['node_modules/'] },
   js.configs.recommended,
   {
-    files: ['app.js', 'logos.js', 'meta.js', 'nowplaying.js'],
+    files: ['logos.js', 'meta.js', 'nowplaying.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: globals.browser },
+  },
+  {
+    files: ['app.js', 'lib/**/*.js'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: globals.browser },
   },
   {
     files: ['sw.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: globals.serviceworker },
   },
   {
-    files: ['eslint.config.js'],
-    languageOptions: { sourceType: 'module' },
+    files: ['eslint.config.js', 'test/**/*.js'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: globals.node },
   },
 ];
