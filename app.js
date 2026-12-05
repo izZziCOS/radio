@@ -116,6 +116,7 @@
     prev: $('#prev'), next: $('#next'), toggle: $('#toggle'), toggleLabel: $('#toggle-label'),
     favCur: $('#fav-cur'), favCurLabel: $('#fav-cur-label'), home: $('#home'),
     share: $('#share'), shareLabel: $('#share-label'), sleep: $('#sleep'), sleepLabel: $('#sleep-label'),
+    theme: $('#theme'),
     mute: $('#mute'), muteLabel: $('#mute-label'), volume: $('#volume'), volReadout: $('#vol-readout'),
   };
 
@@ -1175,6 +1176,30 @@
     els.clock.textContent = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
   }
 
+  // ---------- theme ----------
+  // "system" follows the OS setting; "light" and "dark" override it. The <head> script applies the
+  // saved choice before first paint; this keeps it in step afterwards.
+  const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+  let themePref = store.get('theme', 'system');
+
+  function applyTheme() {
+    const dark = themePref === 'dark' || (themePref === 'system' && darkMQ.matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]').content = dark ? '#0a0a0a' : '#ffffff';
+    const label = { system: `auto (${dark ? 'dark' : 'light'})`, light: 'light', dark: 'dark' }[themePref];
+    els.theme.dataset.pref = themePref;
+    els.theme.setAttribute('aria-label', 'Theme: ' + label);
+    els.theme.title = `Theme: ${label} (T)`;
+  }
+
+  function cycleTheme() {
+    // From auto, go to the opposite of what is showing first, so every press changes something.
+    const order = darkMQ.matches ? ['system', 'light', 'dark'] : ['system', 'dark', 'light'];
+    themePref = order[(order.indexOf(themePref) + 1) % order.length];
+    store.set('theme', themePref);
+    applyTheme();
+  }
+
   // ---------- volume ----------
   function setVolume(v) {
     audio.volume = Math.min(1, Math.max(0, v));
@@ -1238,6 +1263,8 @@
   els.sleep.addEventListener('click', () => setSleep(state.sleepStep + 1));
   els.volume.addEventListener('input', () => { setVolume(parseFloat(els.volume.value)); if (audio.muted) setMuted(false); });
   els.mute.addEventListener('click', () => setMuted(!audio.muted));
+  els.theme.addEventListener('click', cycleTheme);
+  darkMQ.addEventListener('change', () => { if (themePref === 'system') applyTheme(); });
 
   // ---------- mobile player sheet ----------
   // On small screens the deck is a mini player docked at the bottom. It expands into a sheet with
@@ -1272,6 +1299,7 @@
     else if (k === 'f' && state.current) toggleFav(state.current);
     else if (k === 'm') setMuted(!audio.muted);
     else if (k === 's') setSleep(state.sleepStep + 1);
+    else if (k === 't') cycleTheme();
     else if (e.key === 'ArrowUp' && e.shiftKey && !FIXED_VOLUME) { e.preventDefault(); setVolume(audio.volume + 0.05); }
     else if (e.key === 'ArrowDown' && e.shiftKey && !FIXED_VOLUME) { e.preventDefault(); setVolume(audio.volume - 0.05); }
     else if (e.key === 'Escape' && els.deck.classList.contains('open')) setSheet(false);
@@ -1281,6 +1309,7 @@
   setVolume(store.get('volume', 0.8));
   setMuted(store.get('muted', false));
   setupMediaSession();
+  applyTheme();
   tickClock();
   setInterval(() => { tickClock(); checkSleep(); }, 5000);
   updateCounts();

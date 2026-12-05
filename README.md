@@ -14,11 +14,11 @@ A static website for listening to live Japanese 🇯🇵 and South Korean 🇰�
 - Reliable playback: a stream that doesn't start within 15 seconds is reported as "No signal", and a live stream that drops is reconnected automatically.
 - Stations that failed recently are marked **No signal**. Next, previous and random skip past them, and keep going when a station turns out to be dead. Failures while the device is offline, or when the browser blocks autoplay, don't count against a station; playback resumes when the connection returns.
 - Sleep timer (15, 30, 60 or 90 minutes) that fades out and stops.
-- Light and dark themes that follow the system setting.
+- Light and dark themes. The theme button in the header (or `T`) switches between auto (follows the system setting), light and dark, and remembers the choice.
 - On phones, a mini player docked at the bottom that expands into a sheet with the full controls. On iPhone and iPad the volume slider is hidden, because iOS only allows the hardware buttons to change the volume.
 - Media keys and lock-screen controls through the Media Session API.
 - Installable as an app (PWA). The page shell works offline; the streams still need a connection.
-- Keyboard shortcuts: `Space` play/stop, `N`/`P` next/previous, `F` favorite, `M` mute, `S` sleep timer, `Shift+↑/↓` volume, `/` search.
+- Keyboard shortcuts: `Space` play/stop, `N`/`P` next/previous, `F` favorite, `M` mute, `S` sleep timer, `T` theme, `Shift+↑/↓` volume, `/` search.
 - Deep links: `#jp`, `#kr`, `#fav`, `#recent`, and links to one station such as `#jp/<station-uuid>`. The **Share** button copies the current station's link.
 
 ## Publish on GitHub Pages

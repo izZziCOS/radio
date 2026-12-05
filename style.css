@@ -20,23 +20,23 @@
   --sans: Geist, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
   --mono: 'Geist Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
   --mast-h: 64px;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0a0a0a;
-    --bg-alt: #121212;
-    --surface: #1c1c1c;
-    --text: #ededed;
-    --muted: #a1a1a1;
-    --dim: #6b6b6b;
-    --border: #232323;
-    --border-strong: #3a3a3a;
-    --error: #ff6b6b;
-    --glass: rgba(10, 10, 10, .9);
-    --key-hover: #c8c8c8;
-  }
+/* data-theme is set before first paint by the script in <head>: the saved choice, or the system's. */
+:root[data-theme="dark"] {
+  --bg: #0a0a0a;
+  --bg-alt: #121212;
+  --surface: #1c1c1c;
+  --text: #ededed;
+  --muted: #a1a1a1;
+  --dim: #6b6b6b;
+  --border: #232323;
+  --border-strong: #3a3a3a;
+  --error: #ff6b6b;
+  --glass: rgba(10, 10, 10, .9);
+  --key-hover: #c8c8c8;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -117,6 +117,18 @@ kbd {
   color: var(--muted);
   white-space: nowrap;
 }
+.theme-btn {
+  width: 28px; height: 28px; flex: none;
+  display: grid; place-items: center;
+  padding: 0;
+  border: 1px solid var(--border-strong); border-radius: 6px;
+  background: none; color: var(--muted);
+}
+.theme-btn:hover { color: var(--text); border-color: var(--text); }
+.theme-btn svg { display: none; }
+.theme-btn[data-pref="system"] .i-system,
+.theme-btn[data-pref="light"] .i-light,
+.theme-btn[data-pref="dark"] .i-dark { display: block; }
 .lamp { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
 .lamp-pill[data-state="live"] { background: var(--text); border-color: var(--text); color: var(--bg); }
 .lamp-pill[data-state="live"] .lamp { background: var(--bg); animation: lamp 2.4s ease-in-out infinite; }
