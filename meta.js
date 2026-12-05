@@ -23,6 +23,19 @@ window.STATION_ONLINE = new RegExp([
   'anime para ti', 'chiafuru',
 ].join('|'), 'i');
 
+/*
+ * Streams left out of the station lists, matched against the stream address: ones the directory
+ * lists as working but no browser can play, and a few that don't belong. Checked by hand (December 2026):
+ *   - NHK WORLD-JAPAN's old per-language playlists (master.nhkworld.jp/nhkworld-radio/playlist/…):
+ *     the top playlist still loads, so the directory's check passes, but the audio playlist it
+ *     points to answers 403 Forbidden. The nhkworld-radio.nhkworld.jp/hls/live/… streams still work.
+ */
+window.STATION_HIDDEN = [
+  /^https?:\/\/master\.nhkworld\.jp\/nhkworld-radio\/playlist\//i,
+  // NHK WORLD RADIO-3, -4 and -5: they play, but in other languages than Japanese.
+  /^https?:\/\/nhkworld-radio\.nhkworld\.jp\/hls\/live\/nhkworld-radio-media(12|13|3)\//i,
+];
+
 /* Well-known networks and stations. `re` is tested against the station name. */
 window.STATION_META = [
   // ---------- Korea ----------

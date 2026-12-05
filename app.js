@@ -321,8 +321,12 @@
     return { data: await fetchCountry(cc), stale: false };
   }
 
+  // Streams known to be unplayable (see meta.js). Applied here so cached lists drop them too.
+  const HIDDEN = window.STATION_HIDDEN || [];
+  const playable = (s) => !HIDDEN.some((re) => re.test(s.url));
+
   function setList(cc, data) {
-    state.lists[cc] = data;
+    state.lists[cc] = data.filter(playable);
     refreshSaved(data);
     updateCounts();
   }
