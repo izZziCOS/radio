@@ -1,6 +1,8 @@
 /*
  * Service worker: keeps the page shell available so the installed app opens fast and offline.
  * The site's own files are fetched network-first, so a new deploy shows up on the next load.
+ * They bypass the browser's HTTP cache (GitHub Pages lets it keep files for 10 minutes) and are
+ * revalidated with the server instead, which costs a 304 when nothing changed.
  * Fonts are cached once. Everything else (station directory, streams, logos) goes straight
  * to the network and is never touched here.
  */
@@ -30,7 +32,8 @@ self.addEventListener('fetch', (e) => {
 
   if (url.origin === self.location.origin) {
     e.respondWith(
-      fetch(req)
+      // A navigation request can't be copied with new options, so rebuild it from its URL.
+      fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
