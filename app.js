@@ -50,7 +50,7 @@
     lamp: $('#lamp'), lampText: $('#lamp-text'), clock: $('#clock'),
     search: $('#search'), sort: $('#sort'), secure: $('#secure'), random: $('#random'),
     viewButtons: document.querySelectorAll('[data-view]'),
-    genres: $('#genres'), genresSm: $('#genres-sm'),
+    genres: $('#genres'),
     kicker: $('#kicker'), title: $('#title'), status: $('#status'), rows: $('#rows'), more: $('#more'),
     deckVertical: $('#deck-vertical'), deckKicker: $('#deck-kicker'), deckPlate: $('#deck-plate'),
     deckName: $('#deck-name'), deckMeta: $('#deck-meta'), deckState: $('#deck-state'),
@@ -428,17 +428,15 @@
   function renderGenres() {
     const list = baseList();
     const counts = genreCounts(list);
-    const make = (cls) => GENRES.map((g) => {
-      const b = el('button', cls);
+    els.genres.replaceChildren(...GENRES.map((g) => {
+      const b = el('button', 'chip');
       b.type = 'button';
       b.dataset.genre = g.id;
       b.setAttribute('aria-pressed', String(state.genre === g.id));
-      if (cls === 'link') b.append(el('span', null, g.label), el('span', 'mono-sm', list.length ? String(counts[g.id]) : ''));
-      else b.textContent = g.label;
+      b.append(el('span', null, g.label));
+      if (list.length) b.append(el('span', 'chip-n', String(counts[g.id])));
       return b;
-    });
-    els.genres.replaceChildren(...make('link'));
-    els.genresSm.replaceChildren(...make('chip'));
+    }));
   }
 
   function updateCounts() {
@@ -1057,7 +1055,6 @@
     render();
   };
   els.genres.addEventListener('click', pickGenre);
-  els.genresSm.addEventListener('click', pickGenre);
 
   let searchTimer;
   els.search.addEventListener('input', () => {
