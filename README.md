@@ -4,11 +4,11 @@ A static website for listening to live Japanese 🇯🇵 and South Korean 🇰�
 
 ## Features
 
-- Station lists for Japan and South Korea, loaded live from the community-run [Radio Browser](https://www.radio-browser.info/) directory. It uses several API mirrors and fails over between them, and caches results in the browser (IndexedDB) for 6 hours. If the directory can't be reached, the last cached list is used.
+- Station lists for Japan and South Korea, loaded live from the community-run [Radio Browser](https://www.radio-browser.info/) directory. It looks up the directory's current API servers once a day (with built-in fallbacks) and fails over between them. Lists are cached in the browser (IndexedDB): a cached list shows at once, and if it is older than 6 hours a fresh one is fetched in the background. If the directory can't be reached, the cached list stays.
 - Plays both plain Icecast/Shoutcast streams and HLS (`.m3u8`) streams. HLS uses [hls.js](https://github.com/video-dev/hls.js), which loads only when needed.
 - A "hi-fi console" design: bands for Japan and Korea, a channel table, and a now-playing deck with an on-air lamp, a Tokyo/Seoul clock and a level meter. The meter is decorative, because browsers can't analyse audio from other sites' streams.
 - Station logos from the directory, shown on uniform plates. Stations without a usable logo get a monogram tile. Better logos for well-known stations and networks (KBS, MBC, CBS, EBS, NHK-FM and others) are set by hand in [`logos.js`](logos.js).
-- Search by name, genre tag, city or website. Search ignores spaces, punctuation and full-width letters, and knows native-script names for the big networks, so `케이비에스`, `ニッポン放送` or `jwave` work. Filter by character (news, pop, jazz and classical, anime and games). Sort by popularity, votes, name or quality.
+- Search by name, genre tag, city or website. `Esc` clears the search, and a second `Esc` leaves the box. Search ignores spaces, punctuation and full-width letters, and knows native-script names for the big networks, so `케이비에스`, `ニッポン放送` or `jwave` work. Filter by character (news, pop, jazz and classical, anime and games). Sort by popularity, votes, name or quality.
 - Favorites and recently played channels, saved in `localStorage`, plus a random-station button. Saved stations are refreshed from the directory, so changed stream URLs are picked up.
 - The last station you played is ready in the player when you come back.
 - Reliable playback: a stream that doesn't start within 15 seconds is reported as "No signal", and a live stream that drops is reconnected automatically.
@@ -18,6 +18,7 @@ A static website for listening to live Japanese 🇯🇵 and South Korean 🇰�
 - On phones, a mini player docked at the bottom that expands into a sheet with the full controls. On iPhone and iPad the volume slider is hidden, because iOS only allows the hardware buttons to change the volume.
 - Media keys and lock-screen controls through the Media Session API.
 - Installable as an app (PWA). The page shell works offline; the streams still need a connection.
+- The Geist fonts are served from this site (in [`fonts/`](fonts/), SIL Open Font License), so no requests go to Google.
 - Keyboard shortcuts: `Space` play/stop, `N`/`P` next/previous, `F` favorite, `M` mute, `S` sleep timer, `T` theme, `Shift+↑/↓` volume, `/` search.
 - Deep links: `#jp`, `#kr`, `#fav`, `#recent`, and links to one station such as `#jp/<station-uuid>`. The **Share** button copies the current station's link.
 
@@ -30,7 +31,14 @@ The workflow in [`.github/workflows/pages.yml`](.github/workflows/pages.yml) dep
 3. Under **Build and deployment**, set **Source** to *GitHub Actions*.
 4. Push to `main`, or run the workflow from the **Actions** tab. After about a minute the site is live at `https://<your-username>.github.io/<repo-name>/`.
 
-The workflow publishes every file in the repository except `.git*`, `.github` and `README.md`.
+The workflow first lints the JavaScript (ESLint) and the HTML (html-validate), and deploys only if both pass. Pull requests are linted but not deployed. It publishes every file in the repository except `.git*`, `.github`, `README.md` and the lint tooling (`package.json`, `package-lock.json`, `eslint.config.js`, `.htmlvalidate.json`).
+
+To run the same checks locally:
+
+```sh
+npm install
+npm run lint
+```
 
 ## Run locally
 

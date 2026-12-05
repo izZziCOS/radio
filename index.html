@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>JP·KR Radio Console — Live Japanese & Korean Radio</title>
+  <title>JP·KR Radio Console — Live Japanese &amp; Korean Radio</title>
   <meta name="description" content="Listen to live Japanese and South Korean radio stations in your browser.">
   <meta name="theme-color" content="#ffffff">
   <script>
@@ -22,9 +22,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="JP·KR Radio">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="JP·KR Radio">
+  <meta property="og:title" content="JP·KR Radio Console — Live Japanese & Korean Radio">
+  <meta property="og:description" content="Listen to live Japanese and South Korean radio stations in your browser.">
+  <meta property="og:url" content="https://izzzicos.github.io/radio/">
+  <meta property="og:image" content="https://izzzicos.github.io/radio/icons/icon-512.png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta property="og:image:alt" content="JP·KR Radio logo">
+  <meta name="twitter:card" content="summary">
+  <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -56,7 +64,7 @@
     <main class="channels">
       <div class="channels-head">
         <span class="kicker" id="kicker">Band 01</span>
-        <h1 id="title"></h1>
+        <h1 id="title">Japan</h1>
       </div>
       <div class="tools">
         <label class="search">
@@ -73,7 +81,7 @@
         <label class="tool check"><input id="secure" type="checkbox"> HTTPS only</label>
         <button id="random" class="tool" type="button">Random station</button>
       </div>
-      <div class="chips" id="genres" aria-label="Character"></div>
+      <div class="chips" id="genres" role="group" aria-label="Character"></div>
       <p id="status" class="status" aria-live="polite"></p>
       <div class="table-wrap">
         <table class="table">
@@ -107,7 +115,7 @@
           <div class="deck-text">
             <div class="deck-name" id="deck-name">Pick a channel</div>
             <div class="deck-meta" id="deck-meta">Choose a station from the list to start listening.</div>
-            <div class="deck-state" id="deck-state"></div>
+            <div class="deck-state" id="deck-state" aria-live="polite"></div>
           </div>
         </div>
         <div class="meter hide-sm" aria-hidden="true">
@@ -134,7 +142,7 @@
             <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>
             <span id="fav-cur-label">Favorite</span>
           </button>
-          <a class="key-sm" id="home" target="_blank" rel="noopener" aria-disabled="true">
+          <a class="key-sm" id="home" aria-disabled="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
             <span>Website</span>
           </a>

@@ -1,0 +1,17 @@
+{
+  "name": "jp-kr-radio",
+  "private": true,
+  "description": "Checks for the JP·KR Radio site. The site itself has no build step.",
+  "type": "module",
+  "scripts": {
+    "lint": "npm run lint:js && npm run lint:html",
+    "lint:js": "eslint .",
+    "lint:html": "html-validate index.html"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "html-validate": "^11.25.0"
+  }
+}

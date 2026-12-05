@@ -2,13 +2,16 @@
 (() => {
   'use strict';
 
-  // Radio Browser public mirrors (CORS-enabled JSON over HTTPS).
-  const API_HOSTS = [
+  // Radio Browser API servers (CORS-enabled JSON over HTTPS). Mirrors come and go, so the live list
+  // is fetched from the directory (see discoverHosts); these are the fallback until that works.
+  // all.api.radio-browser.info is a DNS round-robin over every current server.
+  const FALLBACK_HOSTS = [
+    'https://all.api.radio-browser.info',
     'https://de1.api.radio-browser.info',
     'https://de2.api.radio-browser.info',
-    'https://fi1.api.radio-browser.info',
-    'https://at1.api.radio-browser.info',
   ];
+  const SERVER_LIST_URL = 'https://all.api.radio-browser.info/json/servers';
+  const SERVER_LIST_TTL = 24 * 60 * 60 * 1000; // 24 h
   const HLS_JS = 'https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js';
   const HLS_SRI = 'sha384-p9vgU/7IYJWd3I4STrtqxqR/2cAQlhIX7D/HrTnIMEjjcUox165b7se7sxmm3zDg';
   const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 h
@@ -210,22 +213,51 @@
     return a;
   }
 
+  async function getJson(url, timeout = 10000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeout);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // The current server list, as last discovered (falls back to FALLBACK_HOSTS).
+  const savedHosts = store.get('apiHosts', null);
+  let apiHosts = savedHosts && Array.isArray(savedHosts.hosts) && savedHosts.hosts.length
+    ? savedHosts.hosts : FALLBACK_HOSTS;
+
+  /** Refresh the server list from the directory, at most once a day. */
+  async function discoverHosts() {
+    if (savedHosts && Date.now() - savedHosts.t < SERVER_LIST_TTL) return;
+    try {
+      const servers = await getJson(SERVER_LIST_URL);
+      const found = [...new Set(servers
+        .map((s) => s && s.name)
+        .filter((n) => typeof n === 'string' && /^[a-z0-9-]+\.api\.radio-browser\.info$/i.test(n))
+        .map((n) => 'https://' + n.toLowerCase()))];
+      if (!found.length) return;
+      // Keep the fallbacks at the end, in case the list is missing a server that still works.
+      apiHosts = [...found, ...FALLBACK_HOSTS.filter((h) => !found.includes(h))];
+      store.set('apiHosts', { t: Date.now(), hosts: apiHosts });
+    } catch (err) {
+      console.warn('Could not refresh the API server list', err);
+    }
+  }
+
   async function api(path) {
-    const hosts = state.host ? [state.host, ...API_HOSTS.filter((h) => h !== state.host)] : shuffled(API_HOSTS);
+    const hosts = state.host ? [state.host, ...apiHosts.filter((h) => h !== state.host)] : shuffled(apiHosts);
     let lastErr;
     for (const host of hosts) {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 10000);
       try {
-        const res = await fetch(host + path, { signal: ctrl.signal });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
+        const data = await getJson(host + path);
         state.host = host;
         return data;
       } catch (err) {
         lastErr = err;
-      } finally {
-        clearTimeout(timer);
       }
     }
     throw lastErr || new Error('No API server reachable');
@@ -263,29 +295,51 @@
     return out;
   }
 
-  async function loadCountry(cc) {
-    const cached = await bigStore.get('stations.' + cc);
-    const usable = cached && cached.v === CACHE_VERSION && Array.isArray(cached.data);
-    if (usable && Date.now() - cached.t < CACHE_TTL) return cached.data;
-    let raw;
-    try {
-      raw = await api(
-        `/json/stations/search?countrycode=${cc}&hidebroken=true&order=clickcount&reverse=true&limit=1000`
-      );
-    } catch (err) {
-      if (usable) { console.warn('Directory unreachable; using the cached list', err); return cached.data; }
-      throw err;
-    }
+  async function fetchCountry(cc) {
+    const raw = await api(
+      `/json/stations/search?countrycode=${cc}&hidebroken=true&order=clickcount&reverse=true&limit=1000`
+    );
     const data = dedupe(raw.map(slim).filter((s) => /^https?:\/\//i.test(s.url)));
     bigStore.set('stations.' + cc, { v: CACHE_VERSION, t: Date.now(), data });
     return data;
+  }
+
+  /**
+   * A country's station list. A cached list is returned at once, even an old one, so return visits
+   * don't wait for the network; `stale` says it should be refreshed in the background.
+   */
+  async function loadCountry(cc) {
+    const cached = await bigStore.get('stations.' + cc);
+    if (cached && cached.v === CACHE_VERSION && Array.isArray(cached.data)) {
+      return { data: cached.data, stale: Date.now() - cached.t >= CACHE_TTL };
+    }
+    return { data: await fetchCountry(cc), stale: false };
+  }
+
+  function setList(cc, data) {
+    state.lists[cc] = data;
+    refreshSaved(data);
+    updateCounts();
+  }
+
+  /** Swap an old cached list for a fresh one without losing the listener's place in the table. */
+  function revalidate(cc) {
+    fetchCountry(cc)
+      .then((data) => {
+        setList(cc, data);
+        if (state.view === cc) render(true);
+      })
+      .catch((err) => console.warn('Directory unreachable; keeping the cached list', err));
   }
 
   function ensureLoaded(cc) {
     if (state.lists[cc]) return Promise.resolve();
     if (!state.loading[cc]) {
       state.loading[cc] = loadCountry(cc)
-        .then((data) => { state.lists[cc] = data; refreshSaved(data); updateCounts(); })
+        .then(({ data, stale }) => {
+          setList(cc, data);
+          if (stale) revalidate(cc);
+        })
         .catch((err) => {
           console.error(err);
           if (state.view === cc) setStatus('Could not reach the station directory.', () => selectView(cc));
@@ -311,27 +365,33 @@
    */
   function refreshSaved(list) {
     const byId = new Map(list.map((s) => [s.id, s]));
-    let favsChanged = false;
-    const favs = {};
-    for (const [id, s] of Object.entries(state.favs)) {
-      const fresh = byId.get(id);
-      if (fresh && fresh !== s) favsChanged = true;
-      favs[id] = fresh || s;
-    }
-    if (favsChanged) { state.favs = favs; store.set('favs', favs); }
+    // Saved snapshots come back from JSON as new objects, so compare their contents, not identity:
+    // only write to storage (and redraw) when the directory entry really changed.
+    const changed = (s) => byId.has(s.id) && JSON.stringify(byId.get(s.id)) !== JSON.stringify(s);
+    const fresh = (s) => (changed(s) ? byId.get(s.id) : s);
 
-    if (state.recent.some((s) => byId.has(s.id))) {
-      state.recent = state.recent.map((s) => byId.get(s.id) || s);
+    const favsChanged = Object.values(state.favs).some(changed);
+    if (favsChanged) {
+      const favs = {};
+      for (const [id, s] of Object.entries(state.favs)) favs[id] = fresh(s);
+      state.favs = favs;
+      store.set('favs', favs);
+    }
+
+    const recentChanged = state.recent.some(changed);
+    if (recentChanged) {
+      state.recent = state.recent.map(fresh);
       store.set('recent', state.recent);
     }
-    const last = store.get('last', null);
-    if (last && byId.has(last.id)) store.set('last', byId.get(last.id));
 
-    if (state.current && !state.playing && byId.has(state.current.id)) {
+    const last = store.get('last', null);
+    if (last && changed(last)) store.set('last', byId.get(last.id));
+
+    if (state.current && !state.playing && changed(state.current)) {
       state.current = byId.get(state.current.id);
       renderDeckIdentity();
     }
-    if (state.view in LIBRARY) render();
+    if ((state.view === 'FAV' && favsChanged) || (state.view === 'RECENT' && recentChanged)) render(true);
   }
 
   // ---------- helpers ----------
@@ -658,7 +718,9 @@
     if (state.rendered < state.visible.length) moreObserver.observe(els.more);
   }
 
-  function render() {
+  /** Redraw the table. With `keep`, render at least as many rows as before, so the scroll position holds. */
+  function render(keep = false) {
+    const shown = keep ? state.rendered : 0;
     state.visible = computeVisible();
     state.rendered = 0;
     const band = BANDS[state.view];
@@ -669,7 +731,7 @@
 
     els.rows.replaceChildren();
     // Without IntersectionObserver, render everything at once.
-    renderMore(moreObserver ? ROW_CHUNK - 1 : state.visible.length);
+    renderMore(moreObserver ? Math.max(ROW_CHUNK, shown) - 1 : state.visible.length);
 
     if (!state.visible.length && (!band || state.lists[state.view])) {
       let msg = 'No channels match.';
@@ -1007,9 +1069,11 @@
     document.title = `${s.name} — JP·KR Radio Console`;
     if (/^https?:\/\//i.test(s.homepage)) {
       els.home.href = s.homepage;
+      els.home.target = '_blank';
+      els.home.rel = 'noopener';
       els.home.removeAttribute('aria-disabled');
     } else {
-      els.home.removeAttribute('href');
+      for (const a of ['href', 'target', 'rel']) els.home.removeAttribute(a);
       els.home.setAttribute('aria-disabled', 'true');
     }
     els.share.removeAttribute('aria-disabled');
@@ -1282,7 +1346,19 @@
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'range';
-    if (e.key === 'Escape' && t === els.search) { els.search.blur(); return; }
+    // Escape in the search box clears it first, then leaves it on a second press.
+    if (e.key === 'Escape' && t === els.search) {
+      e.preventDefault(); // some browsers clear a search field themselves on Escape
+      if (els.search.value) {
+        els.search.value = '';
+        clearTimeout(searchTimer);
+        state.query = '';
+        render();
+      } else {
+        els.search.blur();
+      }
+      return;
+    }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === '/') { e.preventDefault(); els.search.focus(); }
@@ -1317,6 +1393,7 @@
     if (last && last.id && last.url) cue(last);
   }
   for (const cc of Object.keys(BANDS)) ensureLoaded(cc);
+  discoverHosts();
 
   // Installable app: cache the page shell so it opens fast and works offline (streams still need a network).
   if ('serviceWorker' in navigator && (PAGE_IS_HTTPS || location.hostname === 'localhost')) {
