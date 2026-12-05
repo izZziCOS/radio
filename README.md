@@ -53,6 +53,6 @@ python -m http.server 8000
 
 ## Notes
 
-- GitHub Pages serves over HTTPS. Browsers may block stations that only offer `http://` streams (marked **HTTP** in the list). The player tries the `https://` version of these streams first. Tick **HTTPS only** to hide them.
+- GitHub Pages serves over HTTPS. Browsers may block stations that only offer `http://` streams (marked **HTTP** in the list). The player tries the `https://` version of these streams first. **HTTPS only** hides them, and is on by default on HTTPS pages; untick it to see them.
 - Some broadcasters restrict their streams to listeners inside their country. These stations can fail outside Japan or Korea.
 - A few streams pass the directory's check but can't be played in a browser at all, such as NHK WORLD-JAPAN's old per-language playlists. They are listed in `STATION_HIDDEN` in [`meta.js`](meta.js) and left out of the lists.

@@ -176,7 +176,7 @@
     loading: {},
     query: '',
     sort: store.get('sort', 'popular'),
-    secureOnly: store.get('secureOnly', false),
+    secureOnly: store.get('secureOnly', PAGE_IS_HTTPS), // on by default where HTTP streams are blocked anyway
     favs: store.get('favs', {}),
     recent: store.get('recent', []),
     dead: store.get('dead', {}), // station id -> time it last failed
