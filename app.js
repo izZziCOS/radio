@@ -1,5 +1,5 @@
 /* JP·KR Radio Console — static, no build step. Station data: https://www.radio-browser.info */
-import { fold, initials } from './lib/text.js';
+import { fold, findMatch, initials } from './lib/text.js';
 import { parseHash, buildHash } from './lib/route.js';
 import { store, bigStore } from './lib/store.js';
 import {
@@ -495,6 +495,14 @@ function setFavButton(btn, s) {
   btn.setAttribute('aria-label', (on ? 'Remove ' : 'Add ') + s.name + (on ? ' from favorites' : ' to favorites'));
 }
 
+/** `text` in `node`, with the part that matches the search (folded query `q`) in a <mark>. */
+function fillMarked(node, text, q) {
+  const m = q && findMatch(text, q);
+  if (m) node.append(text.slice(0, m[0]), el('mark', null, text.slice(m[0], m[1])), text.slice(m[1]));
+  else node.textContent = text;
+  return node;
+}
+
 function setDeadBadge(tr, s) {
   const btn = tr.querySelector('.station-btn');
   const old = btn.querySelector('.badge-dead');
@@ -523,7 +531,7 @@ function renderRow(s, i) {
   btn.dataset.action = 'play';
   const plate = el('span', 'plate');
   fillPlate(plate, s, 32);
-  const name = el('span', 'st-name', s.name);
+  const name = fillMarked(el('span', 'st-name'), s.name, state.q);
   if (langOf(s)) name.lang = langOf(s);
   btn.append(plate, name);
   if (!isSecure(s)) {
@@ -536,8 +544,8 @@ function renderRow(s, i) {
   setDeadBadge(tr, s);
 
   const city = info(s).city || (state.view in BANDS ? '—' : (BANDS[s.cc] ? BANDS[s.cc].name : s.cc));
-  tr.appendChild(el('td', 'c-city', city));
-  tr.appendChild(el('td', 'c-char', shownTags(s) || '—'));
+  tr.appendChild(fillMarked(el('td', 'c-city'), city, state.q));
+  tr.appendChild(fillMarked(el('td', 'c-char'), shownTags(s) || '—', state.q));
   tr.appendChild(el('td', 'c-stream', streamLabel(s)));
 
   const tdQ = el('td', 'c-q');

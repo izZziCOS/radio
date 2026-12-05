@@ -10,7 +10,7 @@ A static website for listening to live Japanese 🇯🇵 and South Korean 🇰�
 - The song that's on air, under the station name and on the lock screen, when the station publishes it. [`nowplaying.js`](nowplaying.js) asks the streaming platform's API (Zeno, radio.co, AzuraCast, laut.fm, LISTEN.moe), reads ID3 tags in HLS streams, reads the stream's ICY metadata (a short extra request every 20 seconds), or reads the Icecast status page. Each of these needs the station's server to allow requests from other sites, so some stations show no song. Most big Korean and Japanese broadcasters don't publish one in their streams.
 - Station logos from the directory, shown on uniform plates. Stations without a usable logo get a monogram tile. Better logos for well-known stations and networks (KBS, MBC, CBS, EBS, NHK-FM and others) are set by hand in [`logos.js`](logos.js).
 - City and character for stations the directory leaves blank, filled in by [`meta.js`](meta.js): a hand-made table of the big networks (KBS, MBC, SBS, CBS, EBS, NHK, J-WAVE and others), cities and genres found in station names, cleaned-up directory regions, and the nearest city to a station's coordinates. Internet-only stations on a hand-checked list show **Online** as their city.
-- Search by name, genre tag, city or website. `Esc` clears the search, and a second `Esc` leaves the box. Search ignores spaces, punctuation and full-width letters, and knows native-script names for the big networks, so `케이비에스`, `ニッポン放送` or `jwave` work. Filter by character (news, pop, jazz and classical, anime and games). Sort by popularity, votes, name or quality.
+- Search by name, genre tag, city or website. `Esc` clears the search, and a second `Esc` leaves the box. Search ignores spaces, punctuation and full-width letters, and knows native-script names for the big networks, so `케이비에스`, `ニッポン放送` or `jwave` work. The matching part of a station's name, city or character is highlighted. Filter by character (news, pop, jazz and classical, anime and games). Sort by popularity, votes, name or quality.
 - Favorites and recently played channels, saved in `localStorage`, plus a random-station button. Saved stations are refreshed from the directory, so changed stream URLs are picked up.
 - The last station you played is ready in the player when you come back.
 - Reliable playback: a stream that doesn't start within 15 seconds is reported as "No signal", and a live stream that drops is reconnected automatically. After a failure the player offers **Retry**.
@@ -46,7 +46,7 @@ npm test
 ## Code layout
 
 - [`app.js`](app.js): the page itself (an ES module): lists, table, playback, deck and events.
-- [`lib/`](lib/): modules without page state, covered by the tests in [`test/`](test/): search folding (`text.js`), links (`route.js`), station data and the meta.js lookups (`stations.js`), and storage (`store.js`).
+- [`lib/`](lib/): modules without page state, covered by the tests in [`test/`](test/): search folding and highlighting (`text.js`), links (`route.js`), station data and the meta.js lookups (`stations.js`), and storage (`store.js`).
 - [`meta.js`](meta.js), [`logos.js`](logos.js): hand-made data. [`nowplaying.js`](nowplaying.js): song lookups.
 - [`sw.js`](sw.js): the service worker. Add new site files to its `SHELL_FILES` list and bump `SHELL`.
 
