@@ -27,7 +27,11 @@ const TUNE_TIMEOUT = 15000; // give up on a stream that never starts
 const STALL_TIMEOUT = 10000; // reconnect a live stream that stops delivering audio
 const MAX_RECONNECTS = 2;
 const MAX_AUTO_SKIPS = 6;
-const DEAD_TTL = 6 * 60 * 60 * 1000; // how long a failed station stays marked
+// How long a failed station stays marked No signal (and out of the band lists). A stream that
+// answered with an error is probably down; one that was only too slow may just have met a slow
+// connection, so it gets another chance sooner.
+const DEAD_TTL = 6 * 60 * 60 * 1000;
+const DEAD_TTL_SLOW = 60 * 60 * 1000;
 const SLEEP_STEPS = [0, 15, 30, 60, 90]; // minutes
 const SLEEP_FADE = 8000;
 const PAGE_IS_HTTPS = location.protocol === 'https:';
@@ -76,6 +80,18 @@ const els = {
   mute: $('#mute'), muteLabel: $('#mute-label'), volume: $('#volume'), volReadout: $('#vol-readout'),
 };
 
+/** Station id -> time its No signal mark ends. Older versions saved the time it failed instead. */
+function loadDead() {
+  let dead = store.get('deadUntil', null);
+  if (!dead) {
+    dead = {};
+    for (const [id, t] of Object.entries(store.get('dead', {}))) dead[id] = t + DEAD_TTL;
+    store.remove('dead');
+  }
+  for (const [id, until] of Object.entries(dead)) if (until <= Date.now()) delete dead[id];
+  return dead;
+}
+
 const state = {
   view: 'JP',
   genre: 'all',
@@ -87,7 +103,7 @@ const state = {
   showDead: store.get('showDead', false), // show stations that failed recently in the band lists
   favs: store.get('favs', {}),
   recent: store.get('recent', []),
-  dead: store.get('dead', {}), // station id -> time it last failed
+  dead: loadDead(),
   deadVersion: 0, // goes up whenever a No signal mark changes
   visible: [],
   rendered: 0,
@@ -110,8 +126,7 @@ const state = {
   resumeOnline: false, // playback stopped because the device went offline: resume when it is back
 };
 
-// Forget failures older than DEAD_TTL.
-for (const [id, t] of Object.entries(state.dead)) if (Date.now() - t > DEAD_TTL) delete state.dead[id];
+store.set('deadUntil', state.dead);
 // Station lists used to be cached in localStorage; they live in IndexedDB now.
 for (const cc of Object.keys(BANDS)) store.remove('cache.' + cc);
 
@@ -350,9 +365,9 @@ function baseList() {
 
 /**
  * The stations a list offers before the character and search filters. Unless Show no signal is
- * ticked, the band lists leave out stations that failed recently (they come back after DEAD_TTL),
- * except the one in the deck. HTTPS only leaves out insecure streams. Favorites and Recent keep
- * failed stations, marked No signal: those are the listener's own.
+ * ticked, the band lists leave out stations that failed recently (they come back when their mark
+ * runs out), except the one in the deck. HTTPS only leaves out insecure streams. Favorites and
+ * Recent keep failed stations, marked No signal: those are the listener's own.
  *
  * The result is cached per list and settings, so a render (and each search keystroke) filters
  * once and the genre counts, cached per array, stay cached.
@@ -654,14 +669,26 @@ function pushRecent(station) {
   if (state.view === 'RECENT') render();
 }
 
-function markDead(station, dead) {
-  if (dead === isDead(station)) return;
-  if (dead) state.dead[station.id] = Date.now();
+/** Mark a station No signal for `ttl` ms, or clear its mark. */
+function markDead(station, dead, ttl = DEAD_TTL) {
+  if (!dead && !isDead(station)) return;
+  if (dead) state.dead[station.id] = Math.max(state.dead[station.id] || 0, Date.now() + ttl);
   else delete state.dead[station.id];
   state.deadVersion++;
-  store.set('dead', state.dead);
+  store.set('deadUntil', state.dead);
   const tr = rowOf(station.id);
   if (tr) setDeadBadge(tr, station);
+}
+
+/** Drop marks that have run out, so those stations come back to the band lists. */
+function expireDead() {
+  const now = Date.now();
+  const gone = Object.keys(state.dead).filter((id) => state.dead[id] <= now);
+  if (!gone.length) return;
+  for (const id of gone) delete state.dead[id];
+  state.deadVersion++;
+  store.set('deadUntil', state.dead);
+  render(true);
 }
 
 // ---------- playback ----------
@@ -721,7 +748,7 @@ async function play(station, opts = {}) {
   }
 
   state.tuneTimer = setTimeout(() => {
-    if (state.current === station && state.playing && state.phase === 'tuning') recover(station);
+    if (state.current === station && state.playing && state.phase === 'tuning') recover(station, true);
   }, TUNE_TIMEOUT);
 
   const url = streamUrl(station);
@@ -788,15 +815,18 @@ function blocked() {
   setPhase('standby');
 }
 
-/** A stream dropped or never started: reconnect if it had been playing, otherwise give up. */
-function recover(station) {
+/**
+ * A stream dropped or never started: reconnect if it had been playing, otherwise give up. `slow`:
+ * it timed out rather than failed with an error.
+ */
+function recover(station, slow = false) {
   if (state.current !== station || !state.playing) return;
   if (state.liveSince && Date.now() - state.liveSince > 30000) state.reconnects = 0; // it was stable for a while
   if (state.liveSince && state.reconnects < MAX_RECONNECTS) {
     state.reconnects++;
     play(station, { reconnect: true, skip: state.skip });
   } else {
-    fail(station);
+    fail(station, null, slow);
   }
 }
 
@@ -818,7 +848,7 @@ function toggle() {
   state.playing ? stop() : play(state.current);
 }
 
-function fail(station, err) {
+function fail(station, err, slow = false) {
   if (err) console.warn(err);
   const skip = state.skip;
   state.playing = false;
@@ -833,10 +863,10 @@ function fail(station, err) {
     return;
   }
 
-  markDead(station, true);
-  const reason = !isSecure(station) && PAGE_IS_HTTPS
-    ? 'No signal. This station only offers an insecure (HTTP) stream.'
-    : 'No signal. The station may be offline or geo-restricted.';
+  markDead(station, true, slow ? DEAD_TTL_SLOW : DEAD_TTL);
+  let reason = 'No signal. The station may be offline or geo-restricted.';
+  if (!isSecure(station) && PAGE_IS_HTTPS) reason = 'No signal. This station only offers an insecure (HTTP) stream.';
+  else if (slow) reason = 'No signal. The stream didn’t start in time: the station may be offline, or the connection slow.';
 
   // Stepping through stations: move on instead of stopping at a dead one.
   if (skip && skip.count < MAX_AUTO_SKIPS) {
@@ -935,7 +965,7 @@ const onStall = (e) => {
     state.stallTimer = 0;
     if (state.current !== station || !state.playing) return;
     if (audio.currentTime > t0 + 1 && !audio.paused) { if (state.phase !== 'live') setPhase('live'); return; }
-    recover(station);
+    recover(station, true);
   }, STALL_TIMEOUT);
 };
 audio.addEventListener('waiting', onStall);
@@ -1309,7 +1339,12 @@ setMuted(store.get('muted', false));
 setupMediaSession();
 applyTheme();
 tickClock();
-setInterval(() => { tickClock(); checkSleep(); }, 5000);
+let ticks = 0;
+setInterval(() => {
+  tickClock();
+  checkSleep();
+  if (++ticks % 12 === 0) expireDead(); // once a minute
+}, 5000);
 updateCounts();
 updateSleepLabel();
 meter(false);
