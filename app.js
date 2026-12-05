@@ -79,6 +79,8 @@ const els = {
   theme: $('#theme'),
   mute: $('#mute'), muteLabel: $('#mute-label'), volume: $('#volume'), volReadout: $('#vol-readout'),
 };
+// What the open mobile player sheet covers: made inert, so focus stays in the sheet.
+const behindSheet = [$('.mast'), $('.channels'), $('.foot')];
 
 /** Station id -> time its No signal mark ends. Older versions saved the time it failed instead. */
 function loadDead() {
@@ -1336,12 +1338,27 @@ darkMQ.addEventListener('change', () => { if (themePref === 'system') applyTheme
 
 // ---------- mobile player sheet ----------
 // On small screens the deck is a mini player docked at the bottom. It expands into a sheet with
-// the station details, sharing, sleep timer and volume.
+// the station details, sharing, sleep timer and volume. While it is open it acts as a modal
+// dialog: the rest of the page is inert, so Tab stays inside, and focus goes back to the expand
+// button when it closes.
 function setSheet(open) {
   open = open && MOBILE.matches;
+  const wasOpen = els.deck.classList.contains('open');
   els.deck.classList.toggle('open', open);
   els.expand.setAttribute('aria-expanded', String(open));
   els.expand.setAttribute('aria-label', open ? 'Hide player controls' : 'Show player controls');
+  for (const node of behindSheet) node.inert = open;
+  if (open) {
+    els.deck.setAttribute('role', 'dialog');
+    els.deck.setAttribute('aria-modal', 'true');
+  } else {
+    els.deck.removeAttribute('role');
+    els.deck.removeAttribute('aria-modal');
+  }
+  if (open === wasOpen) return;
+  const focusInDeck = els.deck.contains(document.activeElement);
+  if (open && !focusInDeck) els.expand.focus();
+  if (!open && (focusInDeck || document.activeElement === document.body)) els.expand.focus({ preventScroll: true });
 }
 els.expand.addEventListener('click', () => setSheet(!els.deck.classList.contains('open')));
 els.deckId.addEventListener('click', () => { if (!els.deck.classList.contains('open')) setSheet(true); });
