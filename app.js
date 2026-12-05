@@ -3,7 +3,7 @@ import { fold, initials } from './lib/text.js';
 import { parseHash, buildHash } from './lib/route.js';
 import { store, bigStore } from './lib/store.js';
 import {
-  GENRES, genreOf, shuffled, slim, dedupe, isSecure, qualityBars, streamLabel, createCatalog,
+  GENRES, genreOf, shuffled, slim, dedupe, isSecure, langOf, qualityBars, streamLabel, createCatalog,
 } from './lib/stations.js';
 
 // Radio Browser API servers (CORS-enabled JSON over HTTPS). Mirrors come and go, so the live list
@@ -520,6 +520,7 @@ function renderRow(s, i) {
   const plate = el('span', 'plate');
   fillPlate(plate, s, 32);
   const name = el('span', 'st-name', s.name);
+  if (langOf(s)) name.lang = langOf(s);
   btn.append(plate, name);
   if (!isSecure(s)) {
     const badge = el('span', 'badge', 'HTTP');
@@ -1006,6 +1007,8 @@ function renderDeckIdentity() {
   fillPlate(els.deckPlate, s, 96);
   els.deckName.textContent = s.name;
   els.deckName.title = s.name;
+  if (langOf(s)) els.deckName.lang = langOf(s);
+  else els.deckName.removeAttribute('lang');
   const bits = [info(s).city, BANDS[s.cc] ? BANDS[s.cc].name : s.cc, streamLabel(s)].filter((x) => x && x !== '—');
   els.deckMeta.replaceChildren(el('div', null, bits.join(' · ')));
   if (shownTags(s)) els.deckMeta.appendChild(el('div', 'deck-tags', shownTags(s)));

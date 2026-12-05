@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { slim, dedupe, kmBetween, qualityBars, streamLabel, createCatalog, GENRES } from '../lib/stations.js';
+import { slim, dedupe, kmBetween, qualityBars, streamLabel, langOf, createCatalog, GENRES } from '../lib/stations.js';
 
 // meta.js is a plain browser script that sets window.*: run it with a stand-in window.
 const rules = {};
@@ -35,6 +35,9 @@ test('small helpers', () => {
   assert.equal(qualityBars({ bitrate: 128 }), 4);
   assert.equal(streamLabel({ hls: true, codec: '' }), 'HLS');
   assert.equal(streamLabel({ codec: 'MP3', bitrate: 128 }), 'MP3 · 128');
+  assert.equal(langOf({ cc: 'JP' }), 'ja');
+  assert.equal(langOf({ cc: 'KR' }), 'ko');
+  assert.equal(langOf({ cc: 'US' }), '');
 });
 
 test('meta.js fills city and tags for big networks', () => {
