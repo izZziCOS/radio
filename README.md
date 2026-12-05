@@ -21,7 +21,7 @@ A static website for listening to live Japanese 🇯🇵 and South Korean 🇰�
 - Media keys and lock-screen controls through the Media Session API.
 - Installable as an app (PWA). The page shell works offline; the streams still need a connection. On a connection that barely works, the cached page is shown after 3 seconds instead of waiting for the network.
 - The Geist fonts are served from this site (in [`fonts/`](fonts/), SIL Open Font License), so no requests go to Google.
-- Keyboard shortcuts: `Space` play/stop, `N`/`P` next/previous, `F` favorite, `M` mute, `S` sleep timer, `T` theme, `Shift+↑/↓` volume, `/` search.
+- Keyboard shortcuts: `Space` play/stop, `N`/`P` next/previous, `F` favorite, `M` mute, `S` sleep timer, `T` theme, `Shift+↑/↓` volume, `/` search. In the channel table, `↑`/`↓` move between channels, `Home`/`End` jump to the first and last, and `Enter` plays; `↓` in the search box goes to the first result.
 - Deep links: `#jp`, `#kr`, `#fav`, `#recent`, and links to one station such as `#jp/<station-uuid>`. The character filter and search are kept in the address too (`#kr?g=jazz&q=fm`), so a filtered list can be shared by copying the address. The **Share** button copies the current station's link.
 
 ## Publish on GitHub Pages

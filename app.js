@@ -1293,6 +1293,31 @@ els.rows.addEventListener('click', (e) => {
   else play(station);
 });
 
+/** Focus the same control (station or star) in row `i` of the table, rendering more rows if needed. */
+function focusRow(i, selector) {
+  if (i >= state.rendered) renderMore(i);
+  const rows = els.rows.querySelectorAll('tr[data-id]');
+  const tr = rows[Math.max(0, Math.min(i, rows.length - 1))];
+  const target = tr && tr.querySelector(selector);
+  if (!target) return;
+  target.focus();
+  target.scrollIntoView({ block: 'nearest' });
+}
+
+// Arrow keys move between rows; Home and End go to the first and last channel. Enter or Space plays.
+els.rows.addEventListener('keydown', (e) => {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+  const tr = e.target.closest('tr[data-id]');
+  const control = e.target.closest('.station-btn, .fav-btn');
+  if (!tr || !control) return;
+  e.preventDefault();
+  const selector = control.classList.contains('fav-btn') ? '.fav-btn' : '.station-btn';
+  const i = [...els.rows.children].indexOf(tr);
+  if (e.key === 'ArrowUp' && i === 0) return els.search.focus();
+  const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: state.visible.length - 1 }[e.key];
+  focusRow(Math.min(to, state.visible.length - 1), selector);
+});
+
 els.toggle.addEventListener('click', toggle);
 els.prev.addEventListener('click', () => step(-1));
 els.next.addEventListener('click', () => step(1));
@@ -1338,6 +1363,12 @@ document.addEventListener('keydown', (e) => {
     if (els.search.value) search('');
     else els.search.blur();
     return;
+  }
+  // Down from the search box goes to the first channel.
+  if (e.key === 'ArrowDown' && t === els.search && !e.shiftKey && state.visible.length) {
+    e.preventDefault();
+    if (state.query !== els.search.value) search(els.search.value);
+    return focusRow(0, '.station-btn');
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
