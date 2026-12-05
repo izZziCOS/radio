@@ -15,7 +15,7 @@
   const HLS_JS = 'https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js';
   const HLS_SRI = 'sha384-p9vgU/7IYJWd3I4STrtqxqR/2cAQlhIX7D/HrTnIMEjjcUox165b7se7sxmm3zDg';
   const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 h
-  const CACHE_VERSION = 3;
+  const CACHE_VERSION = 4; // 4: stations keep their coordinates
   const RECENT_MAX = 20;
   const ROW_CHUNK = 80; // rows rendered at a time; more are added while scrolling
   const TUNE_TIMEOUT = 15000; // give up on a stream that never starts
@@ -53,9 +53,9 @@
   // "Character" filters, matched against station tags.
   const GENRES = [
     { id: 'all', label: 'All', re: null },
-    { id: 'news', label: 'News & talk', re: /news|talk|information|politic|뉴스|ニュース/i },
+    { id: 'news', label: 'News & talk', re: /news|talk|traffic|information|politic|뉴스|ニュース/i },
     { id: 'pop', label: 'Pop & hits', re: /pop|hits|top ?40|oldies|city ?pop|idol|dance/i },
-    { id: 'jazz', label: 'Jazz & classical', re: /jazz|classical|baroque|lo-?fi|ambient|chill|easy|lounge|gugak|piano/i },
+    { id: 'jazz', label: 'Jazz & classical', re: /jazz|classical|baroque|lo-?fi|ambient|chill|easy|lounge|gugak|traditional|piano/i },
     { id: 'anime', label: 'Anime & games', re: /anime|game|vgm|touhou|vocaloid|otaku|soundtrack|miku/i },
   ];
 
@@ -278,6 +278,8 @@
       clicks: s.clickcount || 0,
       region: s.state || '',
       cc: s.countrycode || '',
+      lat: typeof s.geo_lat === 'number' ? s.geo_lat : null,
+      lon: typeof s.geo_long === 'number' ? s.geo_long : null,
     };
   }
 
@@ -477,9 +479,79 @@
     return [s.codec || '—', s.bitrate ? String(s.bitrate) : ''].filter(Boolean).join(' · ');
   }
 
-  const shownTags = (s) => s.tags.slice(0, 4).join(', ');
+  // ---------- extra metadata (meta.js) ----------
+  // The directory leaves city and tags blank for many stations. info() fills the gaps from the
+  // rules in meta.js, without changing the station object, so saved snapshots stay as the
+  // directory sent them and new rules apply at once.
+  const M = {
+    online: window.STATION_ONLINE || null,
+    meta: window.STATION_META || [],
+    cityWords: window.CITY_WORDS || {},
+    regionFixes: window.REGION_FIXES || {},
+    tagWords: window.TAG_WORDS || [],
+    quiet: window.QUIET_TAGS || null,
+    geo: window.GEO_CITIES || {},
+    geoMax: window.GEO_MAX_KM || 25,
+    geoSkip: window.GEO_PLACEHOLDERS || [],
+  };
+
+  function cleanRegion(region) {
+    const r = (region || '').trim();
+    const fixed = M.regionFixes[r.toLowerCase()];
+    if (fixed != null) return fixed;
+    if (r.startsWith('#')) return '';
+    // "tokyo" -> "Tokyo"; leave mixed-case and non-Latin names alone.
+    return r === r.toLowerCase() ? r.replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase()) : r;
+  }
+
+  function kmBetween(lat1, lon1, lat2, lon2) {
+    const rad = Math.PI / 180;
+    const x = (lon2 - lon1) * rad * Math.cos(((lat1 + lat2) / 2) * rad);
+    const y = (lat2 - lat1) * rad;
+    return Math.hypot(x, y) * 6371;
+  }
+
+  function geoCity(s) {
+    if (typeof s.lat !== 'number' || typeof s.lon !== 'number') return '';
+    if (M.geoSkip.some(([la, lo]) => Math.abs(la - s.lat) < 0.01 && Math.abs(lo - s.lon) < 0.01)) return '';
+    let best = '';
+    let bestKm = M.geoMax;
+    for (const [name, la, lo] of M.geo[s.cc] || []) {
+      const km = kmBetween(s.lat, s.lon, la, lo);
+      if (km < bestKm) { bestKm = km; best = name; }
+    }
+    return best;
+  }
+
+  const tagKey = (t) => t.toLowerCase().replace(/[\s-]/g, '');
+  const infoCache = new WeakMap();
+  /** { city, tags, shown }: the station's city and tags with gaps filled; `shown` drops noise tags. */
+  function info(s) {
+    let out = infoCache.get(s);
+    if (out) return out;
+    const forCc = (r) => !r.cc || r.cc === s.cc;
+    const meta = M.meta.find((m) => forCc(m) && m.re.test(s.name));
+    const online = M.online && M.online.test([s.name, s.homepage, s.url].join(' '));
+    const named = (M.cityWords[s.cc] || []).find(([re]) => re.test(s.name));
+    const city = (online && 'Online') || (named && named[1]) || cleanRegion(s.region) ||
+      (meta && meta.city) || geoCity(s) || '';
+
+    const tags = [];
+    const seen = new Set();
+    const add = (t) => { const k = tagKey(t); if (k && !seen.has(k)) { seen.add(k); tags.push(t); } };
+    for (const t of (meta && meta.tags) || []) add(t);
+    for (const t of s.tags) add(t);
+    for (const [re, t] of M.tagWords) if (re.test(s.name)) add(t);
+    const shown = M.quiet ? tags.filter((t) => !M.quiet.test(t)) : tags;
+
+    out = { city, tags, shown };
+    infoCache.set(s, out);
+    return out;
+  }
+
+  const shownTags = (s) => info(s).shown.slice(0, 4).join(', ');
   const genreOf = (id) => GENRES.find((g) => g.id === id) || GENRES[0];
-  const matchesGenre = (s, g) => !g.re || s.tags.some((t) => g.re.test(t)) || g.re.test(s.name);
+  const matchesGenre = (s, g) => !g.re || info(s).tags.some((t) => g.re.test(t)) || g.re.test(s.name);
 
   // ---------- data for the current view ----------
   // Lists are replaced, never mutated, so these caches stay valid for as long as their key lives.
@@ -523,7 +595,7 @@
       try { host = new URL(s.homepage).hostname.replace(/^www\./, ''); } catch { /* no homepage */ }
       const words = ALIASES.filter((a) => (!a.cc || a.cc === s.cc) && a.re.test(s.name)).map((a) => a.words);
       // "|" keeps one field's end from matching into the next field's start.
-      text = fold([s.name, s.region, ...s.tags, host, ...words].join('|'));
+      text = fold([s.name, s.region, info(s).city, ...info(s).tags, host, ...words].join('|'));
       searchCache.set(s, text);
     }
     return text;
@@ -665,7 +737,7 @@
     tr.appendChild(tdName);
     setDeadBadge(tr, s);
 
-    const city = s.region || (state.view in BANDS ? '—' : (BANDS[s.cc] ? BANDS[s.cc].name : s.cc));
+    const city = info(s).city || (state.view in BANDS ? '—' : (BANDS[s.cc] ? BANDS[s.cc].name : s.cc));
     tr.appendChild(el('td', 'c-city', city));
     tr.appendChild(el('td', 'c-char', shownTags(s) || '—'));
     tr.appendChild(el('td', 'c-stream', streamLabel(s)));
@@ -1063,9 +1135,9 @@
     fillPlate(els.deckPlate, s, 96);
     els.deckName.textContent = s.name;
     els.deckName.title = s.name;
-    const bits = [s.region, BANDS[s.cc] ? BANDS[s.cc].name : s.cc, streamLabel(s)].filter((x) => x && x !== '—');
+    const bits = [info(s).city, BANDS[s.cc] ? BANDS[s.cc].name : s.cc, streamLabel(s)].filter((x) => x && x !== '—');
     els.deckMeta.replaceChildren(el('div', null, bits.join(' · ')));
-    if (s.tags.length) els.deckMeta.appendChild(el('div', 'deck-tags', shownTags(s)));
+    if (shownTags(s)) els.deckMeta.appendChild(el('div', 'deck-tags', shownTags(s)));
     document.title = `${s.name} — JP·KR Radio Console`;
     if (/^https?:\/\//i.test(s.homepage)) {
       els.home.href = s.homepage;
@@ -1141,7 +1213,7 @@
     const logo = logoUrl(s);
     navigator.mediaSession.metadata = new MediaMetadata({
       title: s.name,
-      artist: [s.region, BANDS[s.cc] ? BANDS[s.cc].name : s.cc].filter(Boolean).join(', '),
+      artist: [info(s).city, BANDS[s.cc] ? BANDS[s.cc].name : s.cc].filter(Boolean).join(', '),
       album: 'JP·KR Radio Console',
       artwork: /^https:\/\//i.test(logo) ? [{ src: logo, sizes: '512x512' }] : [],
     });
