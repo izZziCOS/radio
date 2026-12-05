@@ -533,12 +533,7 @@
   function renderHeader() {
     const band = BANDS[state.view];
     const lib = LIBRARY[state.view];
-    els.title.replaceChildren();
-    if (band) {
-      els.title.append(el('span', null, band.name), el('span', 'native', band.native));
-    } else {
-      els.title.append(el('span', null, lib.name));
-    }
+    els.title.textContent = band ? band.name : lib.name;
     for (const b of els.viewButtons) b.setAttribute('aria-pressed', String(b.dataset.view === state.view));
     if (!state.current && band) els.deckVertical.textContent = band.vertical;
     renderGenres();

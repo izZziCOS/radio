@@ -150,7 +150,6 @@ kbd {
 .channels-head { display: flex; flex-direction: column; gap: 8px; }
 .kicker { font: 13px var(--mono); color: var(--muted); }
 #title { margin: 0; font-weight: 600; font-size: clamp(40px, 5vw, 64px); line-height: 1; letter-spacing: -.03em; }
-#title .native { margin-left: .25em; font-weight: 400; color: var(--muted); letter-spacing: 0; font-size: .6em; }
 
 /* ---------- tools ---------- */
 .tools { display: flex; flex-wrap: wrap; gap: 8px; }
