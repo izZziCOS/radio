@@ -1279,7 +1279,8 @@ document.addEventListener('keydown', (e) => {
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === '/') { e.preventDefault(); els.search.focus(); }
-  else if (e.key === ' ' && t.tagName !== 'BUTTON' && t.tagName !== 'A') { e.preventDefault(); toggle(); }
+  // Space plays or stops, except where it already means something: buttons, links, checkboxes, sliders.
+  else if (e.key === ' ' && !/^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName)) { e.preventDefault(); toggle(); }
   else if (k === 'n') step(1);
   else if (k === 'p') step(-1);
   else if (k === 'f' && state.current) toggleFav(state.current);
