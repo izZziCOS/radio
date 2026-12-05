@@ -33,7 +33,7 @@ The workflow in [`.github/workflows/pages.yml`](.github/workflows/pages.yml) dep
 3. Under **Build and deployment**, set **Source** to *GitHub Actions*.
 4. Push to `main`, or run the workflow from the **Actions** tab. After about a minute the site is live at `https://<your-username>.github.io/<repo-name>/`.
 
-The workflow first lints the JavaScript (ESLint) and the HTML (html-validate) and runs the unit tests, and deploys only if all pass. Pull requests are checked but not deployed. It publishes every file in the repository except `.git*`, `.github`, `README.md`, the tests and the lint tooling (`package.json`, `package-lock.json`, `eslint.config.js`, `.htmlvalidate.json`).
+The workflow first lints the JavaScript (ESLint) and the HTML (html-validate) and runs the unit tests, and deploys only if all pass. Pull requests are checked but not deployed; only the deploy job has permission to publish. It publishes every file in the repository except `.git*`, `.github`, `README.md`, the tests and the lint tooling (`package.json`, `package-lock.json`, `eslint.config.js`, `.htmlvalidate.json`).
 
 To run the same checks locally:
 

@@ -6,21 +6,19 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Needed to publish to GitHub Pages.
+# Read-only by default; only the deploy job may publish.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -39,6 +37,11 @@ jobs:
     # Pull requests are only checked, never deployed.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # Needed to publish to GitHub Pages.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     # Run one deployment at a time and let a running one finish.
     concurrency:
       group: pages
@@ -48,10 +51,10 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
       - name: Collect site files
         run: |
@@ -65,13 +68,13 @@ jobs:
       # Artifacts outlive a re-run, so each attempt gets its own name: deploy-pages refuses to choose
       # between several artifacts with the same name.
       - name: Upload site
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: _site
           name: github-pages-${{ github.run_attempt }}
 
       - name: Deploy
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
