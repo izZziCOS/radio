@@ -610,6 +610,9 @@
 
   function computeVisible() {
     let list = baseList();
+    // Band lists leave out stations that failed recently (they come back after DEAD_TTL), except the
+    // one in the deck. Favorites and Recent keep them, marked No signal: those are the listener's own.
+    if (state.view in BANDS) list = list.filter((s) => !isDead(s) || (state.current && s.id === state.current.id));
     if (state.secureOnly) list = list.filter(isSecure);
     const g = genreOf(state.genre);
     if (g.re) list = list.filter((s) => matchesGenre(s, g));
