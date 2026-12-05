@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JP · KR Radio — Live Japanese & Korean Radio</title>
+  <meta name="description" content="Listen to live Japanese and South Korean radio stations in your browser.">
+  <meta name="theme-color" content="#0f1117">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📻</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">📻</span>
+      <div>
+        <h1>JP · KR Radio</h1>
+        <p class="tagline">日本のラジオ · 한국 라디오 — live in your browser</p>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Country">
+      <button class="tab" role="tab" data-tab="JP"><span aria-hidden="true">🇯🇵</span> Japan <small>日本</small></button>
+      <button class="tab" role="tab" data-tab="KR"><span aria-hidden="true">🇰🇷</span> Korea <small>한국</small></button>
+      <button class="tab" role="tab" data-tab="FAV"><span aria-hidden="true">★</span> Favorites</button>
+    </nav>
+
+    <div class="controls">
+      <input id="search" type="search" placeholder="Search stations, genres, cities…  ( / )" autocomplete="off" aria-label="Search stations">
+      <select id="sort" aria-label="Sort by">
+        <option value="popular">Most popular</option>
+        <option value="votes">Most voted</option>
+        <option value="name">Name A–Z</option>
+        <option value="bitrate">Bitrate</option>
+      </select>
+      <label class="check"><input id="secure" type="checkbox"> Secure (HTTPS) streams only</label>
+      <button id="random" class="btn ghost" type="button" title="Play a random station">🎲 Random</button>
+    </div>
+  </header>
+
+  <main>
+    <p id="status" class="status" aria-live="polite"></p>
+    <ul id="stations" class="grid"></ul>
+  </main>
+
+  <footer class="credits">
+    Station data from the community-run <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">Radio Browser</a> directory.
+    Streams belong to their broadcasters. Some stations may be geo-restricted or offline.
+  </footer>
+
+  <div class="player" id="player" hidden>
+    <div class="np">
+      <span class="logo np-logo" id="np-logo"></span>
+      <div class="np-text">
+        <div class="np-name" id="np-name"></div>
+        <div class="np-state" id="np-state"></div>
+      </div>
+    </div>
+    <div class="transport">
+      <button class="icon-btn" id="prev" type="button" title="Previous station" aria-label="Previous station">⏮</button>
+      <button class="icon-btn big" id="toggle" type="button" title="Play / Stop (Space)" aria-label="Play">▶</button>
+      <button class="icon-btn" id="next" type="button" title="Next station" aria-label="Next station">⏭</button>
+    </div>
+    <div class="extras">
+      <button class="icon-btn" id="np-fav" type="button" title="Add to favorites" aria-label="Add to favorites">☆</button>
+      <a class="icon-btn" id="np-home" target="_blank" rel="noopener" title="Station website" aria-label="Station website">🌐</a>
+      <button class="icon-btn" id="mute" type="button" title="Mute (M)" aria-label="Mute">🔊</button>
+      <input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume">
+    </div>
+  </div>
+
+  <audio id="audio" preload="none"></audio>
+  <script src="app.js"></script>
+</body>
+</html>
