@@ -32,7 +32,8 @@ jobs:
       - name: Collect site files
         run: |
           mkdir _site
-          cp index.html style.css app.js logos.js .nojekyll _site/
+          cp index.html style.css app.js logos.js sw.js manifest.webmanifest .nojekyll _site/
+          cp -r icons _site/
 
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
