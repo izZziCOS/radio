@@ -59,11 +59,16 @@ jobs:
             --exclude 'eslint.config.js' --exclude '.htmlvalidate.json' \
             ./ _site/
 
+      # Artifacts outlive a re-run, so each attempt gets its own name: deploy-pages refuses to choose
+      # between several artifacts with the same name.
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+          name: github-pages-${{ github.run_attempt }}
 
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
