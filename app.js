@@ -88,6 +88,7 @@ const state = {
   favs: store.get('favs', {}),
   recent: store.get('recent', []),
   dead: store.get('dead', {}), // station id -> time it last failed
+  deadVersion: 0, // goes up whenever a No signal mark changes
   visible: [],
   rendered: 0,
   current: null,
@@ -348,19 +349,28 @@ function baseList() {
 }
 
 /**
- * The stations a list offers before the character and search filters: the band lists leave out
- * stations that failed recently (they come back after DEAD_TTL), except the one in the deck, unless
- * Show no signal is ticked; and
- * HTTPS only leaves out insecure streams. Favorites and Recent keep failed stations, marked No
- * signal: those are the listener's own. Returns the same array when nothing is left out, so the
- * genre counts stay cached.
+ * The stations a list offers before the character and search filters. Unless Show no signal is
+ * ticked, the band lists leave out stations that failed recently (they come back after DEAD_TTL),
+ * except the one in the deck. HTTPS only leaves out insecure streams. Favorites and Recent keep
+ * failed stations, marked No signal: those are the listener's own.
+ *
+ * The result is cached per list and settings, so a render (and each search keystroke) filters
+ * once and the genre counts, cached per array, stay cached.
  */
+const availableCache = new WeakMap();
 function available(list, view) {
   const band = view in BANDS && !state.showDead;
   if (!band && !state.secureOnly) return list;
-  const out = list.filter((s) =>
+  const key = band
+    ? `${state.secureOnly}|${state.deadVersion}|${state.current ? state.current.id : ''}`
+    : `${state.secureOnly}`;
+  const hit = availableCache.get(list);
+  if (hit && hit.key === key) return hit.out;
+  const filtered = list.filter((s) =>
     (!band || !isDead(s) || (state.current && s.id === state.current.id)) && (!state.secureOnly || isSecure(s)));
-  return out.length === list.length ? list : out;
+  const out = filtered.length === list.length ? list : filtered;
+  availableCache.set(list, { key, out });
+  return out;
 }
 
 function genreCounts(list) {
@@ -648,6 +658,7 @@ function markDead(station, dead) {
   if (dead === isDead(station)) return;
   if (dead) state.dead[station.id] = Date.now();
   else delete state.dead[station.id];
+  state.deadVersion++;
   store.set('dead', state.dead);
   const tr = rowOf(station.id);
   if (tr) setDeadBadge(tr, station);
