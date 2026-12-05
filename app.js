@@ -39,8 +39,8 @@
   if (FIXED_VOLUME) document.documentElement.classList.add('fixed-volume');
 
   const BANDS = {
-    JP: { no: '01', name: 'Japan', native: '日本', vertical: '日本のラジオ' },
-    KR: { no: '02', name: 'Korea', native: '한국', vertical: '한국라디오' },
+    JP: { no: '01', name: 'Japan' },
+    KR: { no: '02', name: 'Korea' },
   };
   const LIBRARY = {
     FAV: { name: 'Favorites', kicker: 'Library' },
@@ -110,7 +110,7 @@
     genres: $('#genres'),
     kicker: $('#kicker'), title: $('#title'), status: $('#status'), rows: $('#rows'), more: $('#more'),
     deck: $('#deck'), deckId: $('#deck-id'), expand: $('#expand'),
-    deckVertical: $('#deck-vertical'), deckKicker: $('#deck-kicker'), deckPlate: $('#deck-plate'),
+    deckKicker: $('#deck-kicker'), deckPlate: $('#deck-plate'),
     deckName: $('#deck-name'), deckMeta: $('#deck-meta'), deckState: $('#deck-state'),
     vuL: $('#vu-l'), vuR: $('#vu-r'),
     prev: $('#prev'), next: $('#next'), toggle: $('#toggle'), toggleLabel: $('#toggle-label'),
@@ -535,7 +535,6 @@
     const lib = LIBRARY[state.view];
     els.title.textContent = band ? band.name : lib.name;
     for (const b of els.viewButtons) b.setAttribute('aria-pressed', String(b.dataset.view === state.view));
-    if (!state.current && band) els.deckVertical.textContent = band.vertical;
     renderGenres();
   }
 
@@ -1005,7 +1004,6 @@
     const bits = [s.region, BANDS[s.cc] ? BANDS[s.cc].name : s.cc, streamLabel(s)].filter((x) => x && x !== '—');
     els.deckMeta.replaceChildren(el('div', null, bits.join(' · ')));
     if (s.tags.length) els.deckMeta.appendChild(el('div', 'deck-tags', shownTags(s)));
-    els.deckVertical.textContent = (BANDS[s.cc] || BANDS.JP).vertical;
     document.title = `${s.name} — JP·KR Radio Console`;
     if (/^https?:\/\//i.test(s.homepage)) {
       els.home.href = s.homepage;

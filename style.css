@@ -99,7 +99,6 @@ kbd {
 }
 .tab:hover { color: var(--text); }
 .tab[aria-pressed="true"] { color: var(--text); font-weight: 500; border-bottom-color: var(--text); }
-.tab .native { font-size: 13px; }
 .tab-n { font: 12px var(--mono); color: var(--muted); font-weight: 400; }
 .tab-n:empty { display: none; }
 
@@ -300,7 +299,6 @@ tr.is-live .bars i.on:nth-child(2n) { animation-delay: -.4s; }
 .deck-body { padding: 24px; display: flex; flex-direction: column; gap: 24px; }
 .deck-expand { display: none; }
 .deck-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; font-weight: 500; }
-.deck .vertical { font-size: 13px; font-weight: 400; color: var(--muted); }
 .deck-id { display: flex; gap: 16px; align-items: center; }
 .deck-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .deck-name { font-size: 28px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
