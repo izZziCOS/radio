@@ -25,6 +25,18 @@
   const PAGE_IS_HTTPS = location.protocol === 'https:';
   const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const LOGO_OVERRIDES = window.LOGO_OVERRIDES || {};
+  const LOGO_PATTERNS = window.LOGO_PATTERNS || [];
+  const MOBILE = matchMedia('(max-width: 900px)');
+
+  // iOS and iPadOS ignore audio.volume (only the hardware buttons change it), so hide the slider there.
+  const FIXED_VOLUME = (() => {
+    const probe = document.createElement('audio');
+    probe.volume = 0.5;
+    return probe.volume !== 0.5 ||
+      /iP(hone|ad|od)/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  })();
+  if (FIXED_VOLUME) document.documentElement.classList.add('fixed-volume');
 
   const BANDS = {
     JP: { no: '01', name: 'Japan', native: '日本', vertical: '日本のラジオ' },
@@ -44,6 +56,51 @@
     { id: 'anime', label: 'Anime & games', re: /anime|game|vgm|touhou|vocaloid|otaku|soundtrack|miku/i },
   ];
 
+  // Extra search words for well-known stations: native-script and romanized names, so that
+  // "케이비에스", "ニッポン放送" or "music fm" find stations the directory lists under another spelling.
+  const ALIASES = [
+    // Japan
+    { cc: 'JP', re: /^nhk/i, words: 'エヌエイチケー 日本放送協会 nhkラジオ' },
+    { cc: 'JP', re: /j-?wave/i, words: 'ジェイウェーブ' },
+    { cc: 'JP', re: /tokyo ?fm|^tfm\b/i, words: '東京エフエム エフエム東京' },
+    { cc: 'JP', re: /inter ?fm/i, words: 'インターエフエム' },
+    { cc: 'JP', re: /^tbs/i, words: 'tbsラジオ 東京放送' },
+    { cc: 'JP', re: /nippon ?(broadcasting|hoso)|ニッポン放送/i, words: 'ニッポン放送 nipponbroadcasting' },
+    { cc: 'JP', re: /bunka ?hoso|joqr|文化放送/i, words: '文化放送 bunkahoso joqr' },
+    { cc: 'JP', re: /radio ?nikkei|ラジオnikkei/i, words: 'ラジオ日経 日経 radionikkei' },
+    { cc: 'JP', re: /fm ?802/i, words: 'エフエム802' },
+    { cc: 'JP', re: /fm ?osaka/i, words: 'エフエム大阪' },
+    { cc: 'JP', re: /shonan|湘南/i, words: '湘南 shonan' },
+    { cc: 'JP', re: /kamakura|鎌倉/i, words: '鎌倉 kamakura' },
+    { cc: 'JP', re: /setagaya|世田谷/i, words: '世田谷 setagaya' },
+    // Korea
+    { cc: 'KR', re: /^kbs/i, words: '케이비에스 한국방송' },
+    { cc: 'KR', re: /cool ?fm|쿨/i, words: '쿨fm coolfm' },
+    { cc: 'KR', re: /happy ?fm|해피/i, words: '해피fm happyfm' },
+    { cc: 'KR', re: /classic|클래식/i, words: '클래식 classic' },
+    { cc: 'KR', re: /mbc/i, words: '엠비씨 문화방송 munhwa' },
+    { cc: 'KR', re: /fm ?4u/i, words: '에프엠포유' },
+    { cc: 'KR', re: /sbs/i, words: '에스비에스 서울방송' },
+    { cc: 'KR', re: /power ?fm|파워/i, words: '파워fm powerfm' },
+    { cc: 'KR', re: /love ?fm|러브/i, words: '러브fm lovefm' },
+    { cc: 'KR', re: /^ebs/i, words: '이비에스 교육방송 education' },
+    { cc: 'KR', re: /^cbs/i, words: '씨비에스 기독교방송 christian' },
+    { cc: 'KR', re: /음악/, words: 'music musicfm' },
+    { cc: 'KR', re: /표준/, words: 'standard standardfm' },
+    { cc: 'KR', re: /ytn/i, words: '와이티엔' },
+    { cc: 'KR', re: /^tbs/i, words: '티비에스 교통방송 seoul' },
+    { cc: 'KR', re: /tbn|교통/i, words: '티비엔 교통방송 traffic' },
+    { cc: 'KR', re: /febc|극동/i, words: '극동방송 febc fareast' },
+    { cc: 'KR', re: /arirang|아리랑/i, words: '아리랑 arirang' },
+    { cc: 'KR', re: /gugak|국악/i, words: '국악방송 gugak traditional' },
+    { cc: 'KR', re: /bbs|불교/i, words: '불교방송 buddhist' },
+    { cc: 'KR', re: /pbc|평화/i, words: '평화방송 catholic' },
+    { cc: 'KR', re: /국방/, words: 'kookbang defense military' },
+    { cc: 'KR', re: /obs/i, words: '오비에스 경인' },
+    // Anywhere
+    { re: /afn/i, words: 'american forces network 米軍 미군' },
+  ];
+
   const $ = (sel) => document.querySelector(sel);
   const audio = $('#audio');
   const els = {
@@ -52,6 +109,7 @@
     viewButtons: document.querySelectorAll('[data-view]'),
     genres: $('#genres'),
     kicker: $('#kicker'), title: $('#title'), status: $('#status'), rows: $('#rows'), more: $('#more'),
+    deck: $('#deck'), deckId: $('#deck-id'), expand: $('#expand'),
     deckVertical: $('#deck-vertical'), deckKicker: $('#deck-kicker'), deckPlate: $('#deck-plate'),
     deckName: $('#deck-name'), deckMeta: $('#deck-meta'), deckState: $('#deck-state'),
     vuL: $('#vu-l'), vuR: $('#vu-r'),
@@ -72,7 +130,39 @@
     set(key, value) {
       try { localStorage.setItem('jkradio.' + key, JSON.stringify(value)); } catch { /* quota / private mode */ }
     },
+    remove(key) {
+      try { localStorage.removeItem('jkradio.' + key); } catch { /* private mode */ }
+    },
   };
+
+  /**
+   * Station lists (up to 1000 stations per country) are too big to sit comfortably in localStorage,
+   * so they go to IndexedDB. Without it the lists are simply not cached.
+   */
+  const bigStore = (() => {
+    let dbp = null;
+    const open = () => {
+      if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB is not available'));
+      dbp ||= new Promise((resolve, reject) => {
+        const req = indexedDB.open('jkradio', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('kv');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+        req.onblocked = () => reject(new Error('IndexedDB open blocked'));
+      });
+      return dbp;
+    };
+    const run = (mode, fn) => open().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction('kv', mode);
+      const req = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    }));
+    return {
+      get: (key) => run('readonly', (s) => s.get(key)).catch(() => undefined),
+      set: (key, value) => run('readwrite', (s) => s.put(value, key)).catch((err) => console.warn(err)),
+    };
+  })();
 
   const state = {
     view: 'JP',
@@ -101,10 +191,13 @@
     stallTimer: 0,
     sleepEnd: 0,
     sleepStep: 0,
+    resumeOnline: false, // playback stopped because the device went offline: resume when it is back
   };
 
   // Forget failures older than DEAD_TTL.
   for (const [id, t] of Object.entries(state.dead)) if (Date.now() - t > DEAD_TTL) delete state.dead[id];
+  // Station lists used to be cached in localStorage; they live in IndexedDB now.
+  for (const cc of Object.keys(BANDS)) store.remove('cache.' + cc);
 
   // ---------- API ----------
   function shuffled(arr) {
@@ -170,13 +263,20 @@
   }
 
   async function loadCountry(cc) {
-    const cached = store.get('cache.' + cc, null);
-    if (cached && cached.v === CACHE_VERSION && Date.now() - cached.t < CACHE_TTL) return cached.data;
-    const raw = await api(
-      `/json/stations/search?countrycode=${cc}&hidebroken=true&order=clickcount&reverse=true&limit=1000`
-    );
+    const cached = await bigStore.get('stations.' + cc);
+    const usable = cached && cached.v === CACHE_VERSION && Array.isArray(cached.data);
+    if (usable && Date.now() - cached.t < CACHE_TTL) return cached.data;
+    let raw;
+    try {
+      raw = await api(
+        `/json/stations/search?countrycode=${cc}&hidebroken=true&order=clickcount&reverse=true&limit=1000`
+      );
+    } catch (err) {
+      if (usable) { console.warn('Directory unreachable; using the cached list', err); return cached.data; }
+      throw err;
+    }
     const data = dedupe(raw.map(slim).filter((s) => /^https?:\/\//i.test(s.url)));
-    store.set('cache.' + cc, { v: CACHE_VERSION, t: Date.now(), data });
+    bigStore.set('stations.' + cc, { v: CACHE_VERSION, t: Date.now(), data });
     return data;
   }
 
@@ -270,8 +370,8 @@
   }
 
   function logoUrl(s) {
-    const override = LOGO_OVERRIDES[s.id] || LOGO_OVERRIDES[s.name.toLowerCase()];
-    const url = override || s.favicon;
+    const pattern = LOGO_PATTERNS.find((p) => (!p.cc || p.cc === s.cc) && p.re.test(s.name));
+    const url = LOGO_OVERRIDES[s.id] || LOGO_OVERRIDES[s.name.toLowerCase()] || (pattern && pattern.url) || s.favicon;
     if (!/^https?:\/\//i.test(url)) return '';
     return PAGE_IS_HTTPS ? url.replace(/^http:/i, 'https:') : url;
   }
@@ -344,20 +444,38 @@
     return counts;
   }
 
+  /**
+   * Normalise text for search: full-width to half-width, lower case, hiragana to katakana, and no
+   * spaces or punctuation, so "jwave" matches "J-WAVE" and "ＮＨＫ" matches "NHK".
+   */
+  function fold(str) {
+    return str.normalize('NFKC').toLowerCase()
+      .replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60))
+      .replace(/[\s\-_.,·・:;!?'"’()[\]{}【】「」〜~]/g, '');
+  }
+
+  const searchCache = new WeakMap();
+  function searchText(s) {
+    let text = searchCache.get(s);
+    if (text == null) {
+      let host = '';
+      try { host = new URL(s.homepage).hostname.replace(/^www\./, ''); } catch { /* no homepage */ }
+      const words = ALIASES.filter((a) => (!a.cc || a.cc === s.cc) && a.re.test(s.name)).map((a) => a.words);
+      // "|" keeps one field's end from matching into the next field's start.
+      text = fold([s.name, s.region, ...s.tags, host, ...words].join('|'));
+      searchCache.set(s, text);
+    }
+    return text;
+  }
+
   function computeVisible() {
     let list = baseList();
     if (state.secureOnly) list = list.filter(isSecure);
     const g = genreOf(state.genre);
     if (g.re) list = list.filter((s) => matchesGenre(s, g));
 
-    const q = state.query.trim().toLowerCase();
-    if (q) {
-      list = list.filter((s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.region.toLowerCase().includes(q) ||
-        s.tags.some((t) => t.toLowerCase().includes(q))
-      );
-    }
+    const q = fold(state.query).replace(/\|/g, '');
+    if (q) list = list.filter((s) => searchText(s).includes(q));
     if (state.view === 'RECENT') return list; // keep play order
     const by = {
       popular: (a, b) => b.clicks - a.clicks,
@@ -677,6 +795,7 @@
     state.current = station;
     state.cued = false;
     state.playing = true;
+    state.resumeOnline = false;
     state.skip = opts.skip || null;
     if (!opts.reconnect) { state.reconnects = 0; state.liveSince = 0; }
     setPhase('tuning', opts.reconnect ? 'Signal lost · reconnecting…' : '');
@@ -714,8 +833,23 @@
         registerClick(station);
       }
     } catch (err) {
-      if (state.current === station && state.playing && err.name !== 'AbortError') fail(station, err);
+      if (state.current !== station || !state.playing || err.name === 'AbortError') return;
+      if (err.name === 'NotAllowedError') blocked();
+      else fail(station, err);
     }
+  }
+
+  /**
+   * The browser refused to start audio without a fresh tap (autoplay policy, e.g. iOS Safari after
+   * an automatic skip or from the lock screen). That says nothing about the station, so leave it
+   * cued and ready instead of marking it dead.
+   */
+  function blocked() {
+    state.playing = false;
+    state.skip = null;
+    teardown();
+    state.cued = true;
+    setPhase('standby');
   }
 
   /** A stream dropped or never started: reconnect if it had been playing, otherwise give up. */
@@ -733,6 +867,7 @@
   function stop() {
     state.playing = false;
     state.skip = null;
+    state.resumeOnline = false;
     teardown();
     setPhase('standby');
   }
@@ -750,7 +885,16 @@
     if (err) console.warn(err);
     const skip = state.skip;
     state.playing = false;
+    state.skip = null;
     teardown();
+
+    // Without a connection every station fails. Don't blame (or skip past) the station.
+    if (!navigator.onLine) {
+      state.resumeOnline = true;
+      setPhase('error', 'You are offline. Playback resumes when the connection is back.');
+      return;
+    }
+
     markDead(station, true);
     const reason = !isSecure(station) && PAGE_IS_HTTPS
       ? 'No signal. This station only offers an insecure (HTTP) stream.'
@@ -821,6 +965,10 @@
     markCurrent();
     meter(phase === 'live');
   }
+
+  addEventListener('online', () => {
+    if (state.resumeOnline && state.current && !state.playing) play(state.current);
+  });
 
   audio.addEventListener('playing', () => {
     if (!state.playing) return;
@@ -1006,6 +1154,7 @@
     state.sleepStep = 0;
     updateSleepLabel();
     if (!state.playing) return;
+    if (FIXED_VOLUME) return void stop(); // the volume can't be faded here
     // Fade out, stop, then put the volume back for next time.
     sleepFading = true;
     const start = performance.now();
@@ -1090,6 +1239,26 @@
   els.volume.addEventListener('input', () => { setVolume(parseFloat(els.volume.value)); if (audio.muted) setMuted(false); });
   els.mute.addEventListener('click', () => setMuted(!audio.muted));
 
+  // ---------- mobile player sheet ----------
+  // On small screens the deck is a mini player docked at the bottom. It expands into a sheet with
+  // the station details, sharing, sleep timer and volume.
+  function setSheet(open) {
+    open = open && MOBILE.matches;
+    els.deck.classList.toggle('open', open);
+    els.expand.setAttribute('aria-expanded', String(open));
+    els.expand.setAttribute('aria-label', open ? 'Hide player controls' : 'Show player controls');
+  }
+  els.expand.addEventListener('click', () => setSheet(!els.deck.classList.contains('open')));
+  els.deckId.addEventListener('click', () => { if (!els.deck.classList.contains('open')) setSheet(true); });
+  // A tap outside the open sheet closes it, and does nothing else.
+  document.addEventListener('click', (e) => {
+    if (!els.deck.classList.contains('open') || els.deck.contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSheet(false);
+  }, true);
+  MOBILE.addEventListener('change', () => setSheet(false));
+
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'range';
@@ -1103,8 +1272,9 @@
     else if (k === 'f' && state.current) toggleFav(state.current);
     else if (k === 'm') setMuted(!audio.muted);
     else if (k === 's') setSleep(state.sleepStep + 1);
-    else if (e.key === 'ArrowUp' && e.shiftKey) { e.preventDefault(); setVolume(audio.volume + 0.05); }
-    else if (e.key === 'ArrowDown' && e.shiftKey) { e.preventDefault(); setVolume(audio.volume - 0.05); }
+    else if (e.key === 'ArrowUp' && e.shiftKey && !FIXED_VOLUME) { e.preventDefault(); setVolume(audio.volume + 0.05); }
+    else if (e.key === 'ArrowDown' && e.shiftKey && !FIXED_VOLUME) { e.preventDefault(); setVolume(audio.volume - 0.05); }
+    else if (e.key === 'Escape' && els.deck.classList.contains('open')) setSheet(false);
   });
 
   // ---------- boot ----------

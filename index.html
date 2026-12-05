@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>JP·KR Radio Console — Live Japanese & Korean Radio</title>
   <meta name="description" content="Listen to live Japanese and South Korean radio stations in your browser.">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -81,11 +83,14 @@
 
     <aside class="deck" id="deck" aria-label="Now playing">
       <div class="deck-body">
+        <button class="deck-expand" id="expand" type="button" aria-expanded="false" aria-controls="deck" aria-label="Show player controls">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+        </button>
         <div class="deck-top hide-sm">
           <span id="deck-kicker">Now playing</span>
           <span class="vertical" id="deck-vertical" aria-hidden="true">日本のラジオ</span>
         </div>
-        <div class="deck-id">
+        <div class="deck-id" id="deck-id">
           <span class="plate plate-lg" id="deck-plate"><span class="mono-gram">—</span></span>
           <div class="deck-text">
             <div class="deck-name" id="deck-name">Pick a channel</div>

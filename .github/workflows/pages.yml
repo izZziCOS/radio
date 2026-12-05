@@ -31,9 +31,8 @@ jobs:
 
       - name: Collect site files
         run: |
-          mkdir _site
-          cp index.html style.css app.js logos.js sw.js manifest.webmanifest .nojekyll _site/
-          cp -r icons _site/
+          # Everything in the repository except git and repository-only files.
+          rsync -a --exclude '.git*' --exclude '.github' --exclude 'README.md' --exclude '_site' ./ _site/
 
       - name: Upload site
         uses: actions/upload-pages-artifact@v3

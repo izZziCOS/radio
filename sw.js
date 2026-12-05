@@ -4,11 +4,11 @@
  * Fonts are cached once. Everything else (station directory, streams, logos) goes straight
  * to the network and is never touched here.
  */
-const SHELL = 'shell-v1';
+const SHELL = 'shell-v2';
 const FONTS = 'fonts-v1';
 const SHELL_FILES = [
   './', 'index.html', 'style.css', 'app.js', 'logos.js', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
 ];
 
 self.addEventListener('install', (e) => {

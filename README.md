@@ -4,16 +4,18 @@ A static website for listening to live Japanese 🇯🇵 and South Korean 🇰�
 
 ## Features
 
-- Station lists for Japan and South Korea, loaded live from the community-run [Radio Browser](https://www.radio-browser.info/) directory. It uses several API mirrors and fails over between them, and caches results in the browser for 6 hours.
+- Station lists for Japan and South Korea, loaded live from the community-run [Radio Browser](https://www.radio-browser.info/) directory. It uses several API mirrors and fails over between them, and caches results in the browser (IndexedDB) for 6 hours. If the directory can't be reached, the last cached list is used.
 - Plays both plain Icecast/Shoutcast streams and HLS (`.m3u8`) streams. HLS uses [hls.js](https://github.com/video-dev/hls.js), which loads only when needed.
 - A "hi-fi console" design: bands for Japan and Korea, a channel table, and a now-playing deck with an on-air lamp, a Tokyo/Seoul clock and a level meter. The meter is decorative, because browsers can't analyse audio from other sites' streams.
-- Station logos from the directory, shown on uniform plates. Stations without a usable logo get a monogram tile. To add better logos by hand, edit [`logos.js`](logos.js).
-- Search by name, genre tag or city. Filter by character (news, pop, jazz and classical, anime and games). Sort by popularity, votes, name or quality.
+- Station logos from the directory, shown on uniform plates. Stations without a usable logo get a monogram tile. Better logos for well-known stations and networks (KBS, MBC, CBS, EBS, NHK-FM and others) are set by hand in [`logos.js`](logos.js).
+- Search by name, genre tag, city or website. Search ignores spaces, punctuation and full-width letters, and knows native-script names for the big networks, so `케이비에스`, `ニッポン放送` or `jwave` work. Filter by character (news, pop, jazz and classical, anime and games). Sort by popularity, votes, name or quality.
 - Favorites and recently played channels, saved in `localStorage`, plus a random-station button. Saved stations are refreshed from the directory, so changed stream URLs are picked up.
 - The last station you played is ready in the player when you come back.
 - Reliable playback: a stream that doesn't start within 15 seconds is reported as "No signal", and a live stream that drops is reconnected automatically.
-- Stations that failed recently are marked **No signal**. Next, previous and random skip past them, and keep going when a station turns out to be dead.
+- Stations that failed recently are marked **No signal**. Next, previous and random skip past them, and keep going when a station turns out to be dead. Failures while the device is offline, or when the browser blocks autoplay, don't count against a station; playback resumes when the connection returns.
 - Sleep timer (15, 30, 60 or 90 minutes) that fades out and stops.
+- Light and dark themes that follow the system setting.
+- On phones, a mini player docked at the bottom that expands into a sheet with the full controls. On iPhone and iPad the volume slider is hidden, because iOS only allows the hardware buttons to change the volume.
 - Media keys and lock-screen controls through the Media Session API.
 - Installable as an app (PWA). The page shell works offline; the streams still need a connection.
 - Keyboard shortcuts: `Space` play/stop, `N`/`P` next/previous, `F` favorite, `M` mute, `S` sleep timer, `Shift+↑/↓` volume, `/` search.
@@ -28,7 +30,7 @@ The workflow in [`.github/workflows/pages.yml`](.github/workflows/pages.yml) dep
 3. Under **Build and deployment**, set **Source** to *GitHub Actions*.
 4. Push to `main`, or run the workflow from the **Actions** tab. After about a minute the site is live at `https://<your-username>.github.io/<repo-name>/`.
 
-If you add a file the page needs, also add it to the "Collect site files" step of the workflow.
+The workflow publishes every file in the repository except `.git*`, `.github` and `README.md`.
 
 ## Run locally
 
@@ -41,5 +43,5 @@ python -m http.server 8000
 
 ## Notes
 
-- GitHub Pages serves over HTTPS. Browsers may block stations that only offer `http://` streams (marked **HTTP** in the list). The player tries the `https://` version of these streams first. Tick **Secure (HTTPS) streams only** to hide them.
+- GitHub Pages serves over HTTPS. Browsers may block stations that only offer `http://` streams (marked **HTTP** in the list). The player tries the `https://` version of these streams first. Tick **HTTPS only** to hide them.
 - Some broadcasters restrict their streams to listeners inside their country. These stations can fail outside Japan or Korea.
