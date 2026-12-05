@@ -98,6 +98,7 @@ const state = {
   lists: { JP: null, KR: null },
   loading: {},
   query: '',
+  q: '', // the query, folded for matching
   sort: store.get('sort', 'popular'),
   secureOnly: store.get('secureOnly', PAGE_IS_HTTPS), // on by default where HTTP streams are blocked anyway
   showDead: store.get('showDead', false), // show stations that failed recently in the band lists
@@ -404,8 +405,7 @@ function computeVisible() {
   const g = genreOf(state.genre);
   if (g.re) list = list.filter((s) => matchesGenre(s, g));
 
-  const q = fold(state.query).replace(/\|/g, '');
-  if (q) list = list.filter((s) => searchText(s).includes(q));
+  if (state.q) list = list.filter((s) => searchText(s).includes(state.q));
   if (state.view === 'RECENT') return list; // keep play order
   const by = {
     popular: (a, b) => b.clicks - a.clicks,
@@ -416,11 +416,13 @@ function computeVisible() {
   return list.slice().sort(by);
 }
 
-// ---------- deep links: #jp, #kr, #fav, #recent, optionally followed by /<station uuid> (see lib/route.js) ----------
+// ---------- deep links (see lib/route.js) ----------
+/** The link to a station, without filters: what Share copies. */
 const stationHash = (view, s) => buildHash({ view, id: s && s.id });
 
+/** Keep the address bar in step with the view, the station in the deck and the filters. */
 function syncHash() {
-  const hash = stationHash(state.view, state.current);
+  const hash = buildHash({ view: state.view, id: state.current && state.current.id, genre: state.genre, query: state.query });
   if (location.hash !== hash) history.replaceState(null, '', hash);
 }
 
@@ -630,9 +632,25 @@ function markCurrent() {
   }
 }
 
-async function selectView(view) {
+/** Set the search text (and its folded form, used for matching and highlighting). */
+function setQuery(query) {
+  state.query = query;
+  state.q = fold(query).replace(/\|/g, '');
+  if (els.search.value !== query) els.search.value = query;
+}
+
+/**
+ * Show a view. `filters` ({ genre, query }, from a link) set the character filter and search;
+ * without them, moving to another view resets the character filter and keeps the search.
+ */
+async function selectView(view, filters = null) {
   if (!(view in BANDS) && !(view in LIBRARY)) view = 'JP';
-  if (view !== state.view) state.genre = 'all';
+  if (filters) {
+    state.genre = genreOf(filters.genre).id;
+    setQuery(filters.query);
+  } else if (view !== state.view) {
+    state.genre = 'all';
+  }
   state.view = view;
   syncHash();
   renderHeader();
@@ -1227,23 +1245,30 @@ function setMuted(m) {
 // ---------- events ----------
 for (const b of els.viewButtons) b.addEventListener('click', () => selectView(b.dataset.view));
 window.addEventListener('hashchange', () => {
-  const { view, id } = parseHash(location.hash);
-  if (id && (!state.current || state.current.id !== id)) cueById(id);
-  selectView(view);
+  const link = parseHash(location.hash);
+  if (link.id && (!state.current || state.current.id !== link.id)) cueById(link.id);
+  selectView(link.view, link);
 });
 
 const pickGenre = (e) => {
   const b = e.target.closest('[data-genre]');
   if (!b) return;
   state.genre = b.dataset.genre;
+  syncHash();
   render();
 };
 els.genres.addEventListener('click', pickGenre);
 
 let searchTimer;
+function search(query) {
+  clearTimeout(searchTimer);
+  setQuery(query);
+  syncHash();
+  render();
+}
 els.search.addEventListener('input', () => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { state.query = els.search.value; render(); }, 120);
+  searchTimer = setTimeout(() => search(els.search.value), 120);
 });
 
 els.sort.value = state.sort;
@@ -1310,14 +1335,8 @@ document.addEventListener('keydown', (e) => {
   // Escape in the search box clears it first, then leaves it on a second press.
   if (e.key === 'Escape' && t === els.search) {
     e.preventDefault(); // some browsers clear a search field themselves on Escape
-    if (els.search.value) {
-      els.search.value = '';
-      clearTimeout(searchTimer);
-      state.query = '';
-      render();
-    } else {
-      els.search.blur();
-    }
+    if (els.search.value) search('');
+    else els.search.blur();
     return;
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1353,7 +1372,7 @@ updateSleepLabel();
 meter(false);
 
 const start = parseHash(location.hash);
-selectView(start.view);
+selectView(start.view, start);
 if (start.id) cueById(start.id);
 else {
   const last = store.get('last', null);
