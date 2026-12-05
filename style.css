@@ -204,6 +204,7 @@ kbd {
 .tool:hover { border-color: var(--text); }
 select.tool { padding-right: 10px; }
 .tool.check { cursor: pointer; font-weight: 400; }
+.tool.check[hidden] { display: none; }
 .tool.check input { accent-color: var(--text); margin: 0; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -109,6 +109,7 @@
   const els = {
     lamp: $('#lamp'), lampText: $('#lamp-text'), clock: $('#clock'),
     search: $('#search'), sort: $('#sort'), secure: $('#secure'), random: $('#random'),
+    showDead: $('#show-dead'), showDeadWrap: $('#show-dead-wrap'),
     viewButtons: document.querySelectorAll('[data-view]'),
     genres: $('#genres'),
     kicker: $('#kicker'), title: $('#title'), status: $('#status'), rows: $('#rows'), more: $('#more'),
@@ -177,6 +178,7 @@
     query: '',
     sort: store.get('sort', 'popular'),
     secureOnly: store.get('secureOnly', PAGE_IS_HTTPS), // on by default where HTTP streams are blocked anyway
+    showDead: store.get('showDead', false), // show stations that failed recently in the band lists
     favs: store.get('favs', {}),
     recent: store.get('recent', []),
     dead: store.get('dead', {}), // station id -> time it last failed
@@ -574,6 +576,22 @@
     return state.lists[state.view] || [];
   }
 
+  /**
+   * The stations a list offers before the character and search filters: the band lists leave out
+   * stations that failed recently (they come back after DEAD_TTL), except the one in the deck, unless
+   * Show no signal is ticked; and
+   * HTTPS only leaves out insecure streams. Favorites and Recent keep failed stations, marked No
+   * signal: those are the listener's own. Returns the same array when nothing is left out, so the
+   * genre counts stay cached.
+   */
+  function available(list, view) {
+    const band = view in BANDS && !state.showDead;
+    if (!band && !state.secureOnly) return list;
+    const out = list.filter((s) =>
+      (!band || !isDead(s) || (state.current && s.id === state.current.id)) && (!state.secureOnly || isSecure(s)));
+    return out.length === list.length ? list : out;
+  }
+
   function genreCounts(list) {
     let counts = genreCountCache.get(list);
     if (!counts) {
@@ -609,11 +627,7 @@
   }
 
   function computeVisible() {
-    let list = baseList();
-    // Band lists leave out stations that failed recently (they come back after DEAD_TTL), except the
-    // one in the deck. Favorites and Recent keep them, marked No signal: those are the listener's own.
-    if (state.view in BANDS) list = list.filter((s) => !isDead(s) || (state.current && s.id === state.current.id));
-    if (state.secureOnly) list = list.filter(isSecure);
+    let list = available(baseList(), state.view);
     const g = genreOf(state.genre);
     if (g.re) list = list.filter((s) => matchesGenre(s, g));
 
@@ -681,7 +695,7 @@
   }
 
   function renderGenres() {
-    const list = baseList();
+    const list = available(baseList(), state.view);
     const counts = genreCounts(list);
     els.genres.replaceChildren(...GENRES.map((g) => {
       const b = el('button', 'chip');
@@ -700,7 +714,7 @@
       let n = null;
       if (k === 'FAV') n = Object.keys(state.favs).length;
       else if (k === 'RECENT') n = state.recent.length;
-      else if (state.lists[k]) n = state.lists[k].length;
+      else if (state.lists[k]) n = available(state.lists[k], k).length;
       node.textContent = n == null ? '— ch' : (k in BANDS ? n + ' ch' : (n ? String(n) : ''));
     }
   }
@@ -806,7 +820,7 @@
     state.visible = computeVisible();
     state.rendered = 0;
     const band = BANDS[state.view];
-    const total = baseList().length;
+    const total = available(baseList(), state.view).length;
     els.kicker.textContent = band
       ? `Band ${band.no} — ${state.lists[state.view] ? total + ' channels' : 'tuning…'}`
       : `Library — ${total} ${total === 1 ? 'channel' : 'channels'}`;
@@ -828,7 +842,10 @@
     if (!band || state.lists[state.view]) {
       setStatus(state.visible.length === total ? '' : `Showing ${state.visible.length} of ${total}`);
     }
+    // Offer Show no signal only where it would change something.
+    els.showDeadWrap.hidden = !(band && (state.showDead || baseList().some(isDead)));
     renderGenres();
+    updateCounts();
     markCurrent();
     updateDeck();
   }
@@ -1417,6 +1434,8 @@
   els.sort.addEventListener('change', () => { state.sort = els.sort.value; store.set('sort', state.sort); render(); });
 
   els.secure.checked = state.secureOnly;
+  els.showDead.checked = state.showDead;
+  els.showDead.addEventListener('change', () => { state.showDead = els.showDead.checked; store.set('showDead', state.showDead); render(); });
   els.secure.addEventListener('change', () => { state.secureOnly = els.secure.checked; store.set('secureOnly', state.secureOnly); render(); });
 
   els.random.addEventListener('click', () => playRandom());
